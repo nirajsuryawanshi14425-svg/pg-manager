@@ -1,0 +1,38 @@
+/* search box and filter chips */
+.search-box { position: relative; }
+.search-box i {
+    position: absolute; left: 0.9rem; top: 50%; transform: translateY(-50%); color: #9ca3af;
+}
+.search-box input { padding-left: 2.5rem; border-radius: 999px; }
+
+.chips {
+    display: flex; gap: 0.4rem; overflow-x: auto; padding: 0.1rem 0 0.35rem; margin-bottom: 0.75rem;
+    scrollbar-width: none;
+}
+.chips::-webkit-scrollbar { display: none; }
+.chip {
+    border: 1px solid var(--bs-border-color); background: #fff; color: #4b5563;
+    border-radius: 999px; padding: 0.3rem 0.9rem; font-size: 0.85rem; white-space: nowrap;
+}
+.chip.active {
+    background: var(--bs-primary); border-color: var(--bs-primary); color: #fff; font-weight: 600;
+}
+
+/* room cards */
+.room-card { border-left: 5px solid #c3c9d6; }
+.room-FULL { border-left-color: #dc3545; }
+.room-PARTIAL { border-left-color: #f0ad00; }
+.room-EMPTY { border-left-color: #198754; }
+.room-UNAVAILABLE { border-left-color: #9ca3af; background: #fafafa; }
+.room-no { font-weight: 700; font-size: 1.1rem; }
+.beds i { font-size: 1.6rem; margin-right: 0.1rem; }
+.bed-taken { color: var(--bs-primary); }
+.bed-free { color: #c3c9d6; }
+
+/* empty states */
+.empty-state { text-align: center; color: #6b7280; padding: 2rem 1rem; }
+.empty-state i { display: block; font-size: 2.4rem; margin-bottom: 0.5rem; color: #b8c0d4; }
+
+/* pop-up notifications */
+.app-toasts { z-index: 1100; margin-top: 52px; max-width: 480px; width: 100%; }
+.app-toasts .toast { width: 100%; box-shadow: 0 6px 20px rgba(16, 24, 40, 0.2); }

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Rent')}"></head>
+<body>
+<th:block th:replace="~{fragments :: menu('rent')}"></th:block>
+<div th:replace="~{fragments :: alerts}"></div>
+
+<main class="container app-main">
+  <h1 class="page-title">Pending rent</h1>
+
+  <div class="row g-2 mb-3">
+    <div class="col-6">
+      <div class="stat">
+        <div class="stat-label">Total pending</div>
+        <div class="stat-value text-danger" th:text="${@fmt.money(totalPending)}"></div>
+      </div>
+    </div>
+    <div class="col-6">
+      <div class="stat">
+        <div class="stat-label">Tenants pending</div>
+        <div class="stat-value" th:text="${tenantsPending}"></div>
+      </div>
+    </div>
+  </div>
+
+  <div th:if="${#lists.isEmpty(dues)}" class="app-card empty-state mb-4">
+    <i class="bi bi-check-circle text-success"></i>
+    <div class="fw-semibold mb-1">All caught up</div>
+    <div class="small">No pending rent. Everyone is paid up.</div>
+  </div>
+
+  <div th:if="${!#lists.isEmpty(dues)}" data-filter-scope class="mb-4">
+
+    <div class="search-box mb-2">
+      <i class="bi bi-search"></i>
+      <input type="search" class="form-control" placeholder="Search by name, room or phone" data-filter-search>
+    </div>
+
+    <div class="chips">
+      <button type="button" class="chip active" data-filter-chip="ALL">All</button>
+      <button type="button" class="chip" data-filter-chip="OVERDUE">Overdue</button>
+      <button type="button" class="chip" data-filter-chip="DUE">Due</button>
+      <button type="button" class="chip" data-filter-chip="PARTIAL">Partial</button>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-12 col-md-6" th:each="v : ${dues}" data-filter-item
+           th:data-status="${v.status}"
+           th:data-text="${v.due.tenant.name + ' ' + v.due.tenant.room.roomNumber + ' ' + v.due.tenant.phone}">
+
+        <div class="app-card h-100">
+
+          <div class="d-flex justify-content-between align-items-start">
+            <div>
+              <div class="fw-bold js-name" th:text="${v.due.tenant.name}"></div>
+              <div class="small text-muted"
+                   th:text="'Room ' + ${v.due.tenant.room.roomNumber} + ' | ' + ${v.due.tenant.phone}"></div>
+            </div>
+            <span class="badge"
+                  th:text="${v.status}"
+                  th:classappend="${v.status == 'OVERDUE'} ? 'bg-danger'
+                                            : (${v.status == 'PARTIAL'} ? 'bg-warning text-dark' : 'bg-secondary')">
+                        </span>
+          </div>
+
+          <div class="small text-muted mt-2">
+            <span th:text="${@fmt.monthLong(v.due.rentMonth)}"></span>
+            | <span th:text="${@fmt.dueIn(v.due.dueDate)}"></span>
+            (<span th:text="${@fmt.date(v.due.dueDate)}"></span>)
+          </div>
+
+          <div class="row g-2 text-center mt-1 mb-3">
+            <div class="col-4">
+              <div class="small text-muted">Rent</div>
+              <div class="fw-semibold" th:text="${@fmt.money(v.due.amountDue)}"></div>
+            </div>
+            <div class="col-4">
+              <div class="small text-muted">Paid</div>
+              <div class="fw-semibold" th:text="${@fmt.money(v.paid)}"></div>
+            </div>
+            <div class="col-4">
+              <div class="small text-muted">Pending</div>
+              <div class="fw-bold text-danger js-pending" th:text="${@fmt.money(v.pending)}"></div>
+            </div>
+          </div>
+
+          <!-- one-tap payment of the full pending amount -->
+          <form th:action="@{/rent/pay}" method="post" data-confirm-pay>
+            <input type="hidden" name="dueId" th:value="${v.due.id}">
+            <input type="hidden" name="amount" th:value="${v.pending}">
+            <div class="d-flex gap-2">
+              <button type="submit" name="paymentMode" value="CASH" class="btn btn-success btn-sm flex-fill">
+                <i class="bi bi-cash"></i> Cash paid
+              </button>
+              <button type="submit" name="paymentMode" value="UPI" class="btn btn-success btn-sm flex-fill">
+                <i class="bi bi-phone"></i> UPI paid
+              </button>
+            </div>
+          </form>
+
+          <div class="d-flex gap-2 mt-2">
+            <button type="button" class="btn btn-outline-primary btn-sm flex-fill"
+                    data-bs-toggle="modal" data-bs-target="#payModal">
+              <i class="bi bi-pencil-square"></i> Partial / other
+            </button>
+            <a th:if="${v.whatsappLink != null}" th:href="${v.whatsappLink}" target="_blank"
+               class="btn btn-outline-success btn-sm flex-fill">
+              <i class="bi bi-whatsapp"></i> Remind
+            </a>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <div class="empty-state d-none" data-filter-empty>
+      <i class="bi bi-search"></i>
+      <div>Nothing matches your search or filter.</div>
+    </div>
+  </div>
+
+  <h2 class="section-title">Recent payments</h2>
+  <div class="app-card p-0">
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead>
+        <tr><th>Date</th><th>Tenant</th><th>Month</th><th>Amount</th><th>Mode</th><th>Reference</th><th></th></tr>
+        </thead>
+        <tbody>
+        <tr th:each="p : ${payments}">
+          <td th:text="${@fmt.date(p.paidDate)}"></td>
+          <td class="fw-semibold" th:text="${p.rentDue.tenant.name}"></td>
+          <td th:text="${@fmt.month(p.rentDue.rentMonth)}"></td>
+          <td th:text="${@fmt.money(p.amount)}"></td>
+          <td th:text="${p.paymentMode}"></td>
+          <td th:text="${p.referenceNo}"></td>
+          <td class="text-end">
+            <a th:href="@{/receipts/{id}(id=${p.id})}" class="btn btn-outline-primary btn-sm">
+              <i class="bi bi-receipt"></i> Receipt
+            </a>
+          </td>
+        </tr>
+        <tr th:if="${#lists.isEmpty(payments)}">
+          <td colspan="7" class="text-center text-muted py-3">No payments recorded yet.</td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<!-- partial / custom payment pop-up (filled by app.js from the card) -->
+<div class="modal fade" id="payModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" th:action="@{/rent/pay}" method="post">
+      <input type="hidden" name="dueId">
+      <div class="modal-header">
+        <h2 class="modal-title h5">Record payment</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <div class="fw-semibold" data-pay-name></div>
+          <div class="small text-muted">Pending: <b data-pay-pending></b></div>
+        </div>
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label">Amount received</label>
+            <input type="number" step="0.01" min="0.01" name="amount" class="form-control" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label">Date</label>
+            <input type="date" name="paidDate" class="form-control" th:value="${today}">
+          </div>
+          <div class="col-6">
+            <label class="form-label">Mode</label>
+            <select name="paymentMode" class="form-select">
+              <option value="CASH">Cash</option>
+              <option value="UPI">UPI</option>
+              <option value="BANK">Bank</option>
+            </select>
+          </div>
+          <div class="col-6">
+            <label class="form-label">UPI reference</label>
+            <input name="referenceNo" class="form-control" placeholder="optional">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-success">Record payment</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>

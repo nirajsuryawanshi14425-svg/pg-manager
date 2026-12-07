@@ -1,0 +1,137 @@
+package com.pgmangement1.pg_manager.controller;
+
+import com.pgmangement1.pg_manager.dto.DueView;
+import com.pgmangement1.pg_manager.entity.Tenant;
+import com.pgmangement1.pg_manager.service.RentService;
+import com.pgmangement1.pg_manager.service.RoomService;
+import com.pgmangement1.pg_manager.service.TenantService;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+@Controller
+@RequestMapping("/tenants")
+public class TenantController {
+
+    private final TenantService tenantService;
+    private final RoomService roomService;
+    private final RentService rentService;
+
+    public TenantController(TenantService tenantService, RoomService roomService, RentService rentService) {
+        this.tenantService = tenantService;
+        this.roomService = roomService;
+        this.rentService = rentService;
+    }
+
+    @GetMapping
+    public String list(Model model) {
+        model.addAttribute("tenants", tenantService.getCurrentTenants());
+        model.addAttribute("pastTenants", tenantService.getPastTenants());
+        model.addAttribute("roomViews", roomService.getRoomViews());
+        model.addAttribute("tenant", new Tenant());
+        return "tenants";
+    }
+
+    @PostMapping
+    public String save(@ModelAttribute Tenant tenant,
+                       @RequestParam Long roomId,
+                       @RequestParam String rentType,
+                       RedirectAttributes redirectAttributes) {
+        try {
+            tenantService.addTenant(tenant, roomId, rentType);
+            redirectAttributes.addFlashAttribute("success", "Tenant added");
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+        }
+        return "redirect:/tenants";
+    }
+
+    @GetMapping("/{id}/edit")
+    public String editForm(@PathVariable Long id, Model model, RedirectAttributes redirectAttributes) {
+        try {
+            Tenant tenant = tenantService.getTenant(id);
+            if (tenant.getLeaveDate() != null) {
+                redirectAttributes.addFlashAttribute("error", "This tenant has moved out and cannot be edited");
+                return "redirect:/tenants";
+            }
+            model.addAttribute("tenant", tenant);
+            return "tenant-edit";
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+            return "redirect:/tenants";
+        }
+    }
+
+    @PostMapping("/{id}/edit")
+    public String edit(@PathVariable Long id,
+                       @RequestParam String name,
+                       @RequestParam String phone,
+                       @RequestParam(required = false) String guardianName,
+                       @RequestParam(required = false) String guardianPhone,
+                       @RequestParam(required = false) String idProofNumber,
+                       @RequestParam BigDecimal monthlyRent,
+                       @RequestParam Integer rentDueDay,
+                       @RequestParam(required = false) BigDecimal depositAmount,
+                       @RequestParam(defaultValue = "false") boolean applyToUnpaid,
+                       RedirectAttributes redirectAttributes) {
+        try {
+            tenantService.updateTenant(id, name, phone, guardianName, guardianPhone, idProofNumber,
+                    monthlyRent, rentDueDay, depositAmount, applyToUnpaid);
+            redirectAttributes.addFlashAttribute("success", "Tenant updated");
+            return "redirect:/tenants";
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+            return "redirect:/tenants/" + id + "/edit";
+        }
+    }
+
+    @GetMapping("/{id}/moveout")
+    public String moveOutForm(@PathVariable Long id, Model model, RedirectAttributes redirectAttributes) {
+        try {
+            Tenant tenant = tenantService.getTenant(id);
+            if (tenant.getLeaveDate() != null) {
+                redirectAttributes.addFlashAttribute("error", "This tenant has already moved out");
+                return "redirect:/tenants";
+            }
+
+            rentService.generateDues();
+            BigDecimal pendingTotal = rentService.getPendingViews().stream()
+                    .filter(v -> v.getDue().getTenant().getId().equals(id))
+                    .map(DueView::getPending)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            BigDecimal deposit = tenant.getDepositAmount() == null ? BigDecimal.ZERO : tenant.getDepositAmount();
+
+            model.addAttribute("tenant", tenant);
+            model.addAttribute("pendingTotal", pendingTotal);
+            model.addAttribute("deposit", deposit);
+            model.addAttribute("today", LocalDate.now());
+            return "moveout";
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+            return "redirect:/tenants";
+        }
+    }
+
+    @PostMapping("/{id}/moveout")
+    public String moveOut(@PathVariable Long id,
+                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate leaveDate,
+                          @RequestParam(required = false) BigDecimal deduction,
+                          @RequestParam(required = false) String deductionReason,
+                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate refundDate,
+                          RedirectAttributes redirectAttributes) {
+        try {
+            BigDecimal refund = tenantService.moveOut(id, leaveDate, deduction, deductionReason, refundDate);
+            redirectAttributes.addFlashAttribute("success", "Tenant moved out. Deposit refund: Rs " + refund);
+            return "redirect:/tenants";
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+            return "redirect:/tenants/" + id + "/moveout";
+        }
+    }
+}

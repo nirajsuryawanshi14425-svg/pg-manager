@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Login')}"></head>
+<body class="login-body">
+
+<main class="login-card app-card">
+    <div class="text-center mb-4">
+        <div class="login-icon"><i class="bi bi-building"></i></div>
+        <h1 class="h4 mb-1" th:text="${@app.name}">PG</h1>
+        <div class="text-muted small">Enter your PIN to continue</div>
+    </div>
+
+    <div th:replace="~{fragments :: alerts}"></div>
+
+    <form th:action="@{/login}" method="post">
+        <input type="password" name="pin" class="form-control form-control-lg text-center mb-3"
+               placeholder="PIN" inputmode="numeric" autocomplete="current-password" autofocus required>
+        <button class="btn btn-primary btn-lg w-100">Login</button>
+    </form>
+</main>
+
+</body>
+</html>

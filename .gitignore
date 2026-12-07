@@ -1,0 +1,9 @@
+target/
+.idea/
+*.iml
+data/
+*.mv.db
+*.trace.db
+*.lock.db
+.env
+application-local.properties

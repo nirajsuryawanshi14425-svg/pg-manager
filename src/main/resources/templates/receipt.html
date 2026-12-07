@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Receipt')}"></head>
+<body>
+<th:block th:replace="~{fragments :: menu('rent')}"></th:block>
+
+<main class="container app-main">
+
+    <div class="app-card mx-auto" style="max-width: 560px;">
+
+        <div class="text-center mb-3">
+            <div class="h4 mb-0" th:text="${@app.name}"></div>
+            <div class="small text-muted" th:if="${!#strings.isEmpty(@app.address)}" th:text="${@app.address}"></div>
+            <div class="small text-muted" th:if="${!#strings.isEmpty(@app.phone)}"
+                 th:text="'Phone: ' + ${@app.phone}"></div>
+        </div>
+
+        <div class="text-center fw-bold border-top border-bottom py-1 mb-3">RENT RECEIPT</div>
+
+        <div class="d-flex justify-content-between small mb-3">
+            <span>Receipt no: <b th:text="${r.receiptNo}"></b></span>
+            <span>Date: <b th:text="${@fmt.date(r.payment.paidDate)}"></b></span>
+        </div>
+
+        <table class="table table-sm table-borderless mb-3">
+            <tbody>
+            <tr>
+                <td class="text-muted">Received from</td>
+                <td class="text-end fw-bold" th:text="${r.payment.rentDue.tenant.name}"></td>
+            </tr>
+            <tr>
+                <td class="text-muted">Room</td>
+                <td class="text-end" th:text="${r.payment.rentDue.tenant.room.roomNumber}"></td>
+            </tr>
+            <tr>
+                <td class="text-muted">Rent for</td>
+                <td class="text-end" th:text="${@fmt.monthLong(r.payment.rentDue.rentMonth)}"></td>
+            </tr>
+            <tr>
+                <td class="text-muted">Rent for the month</td>
+                <td class="text-end" th:text="${@fmt.money(r.payment.rentDue.amountDue)}"></td>
+            </tr>
+            <tr>
+                <td class="text-muted">Paid earlier</td>
+                <td class="text-end" th:text="${@fmt.money(r.paidBefore)}"></td>
+            </tr>
+            <tr class="border-top border-bottom">
+                <td class="fw-bold">Amount received now</td>
+                <td class="text-end fw-bold fs-5" th:text="${@fmt.money(r.payment.amount)}"></td>
+            </tr>
+            <tr>
+                <td class="text-muted">Balance for this month</td>
+                <td class="text-end fw-bold" th:text="${@fmt.money(r.balance)}"></td>
+            </tr>
+            <tr>
+                <td class="text-muted">Payment mode</td>
+                <td class="text-end" th:text="${r.payment.paymentMode}"></td>
+            </tr>
+            <tr th:if="${!#strings.isEmpty(r.payment.referenceNo)}">
+                <td class="text-muted">Reference</td>
+                <td class="text-end" th:text="${r.payment.referenceNo}"></td>
+            </tr>
+            </tbody>
+        </table>
+
+        <div class="mt-5 d-flex justify-content-between small">
+            <span class="text-muted">This is a computer generated receipt.</span>
+            <span>Received by: ____________</span>
+        </div>
+    </div>
+
+    <div class="no-print mx-auto mt-3 d-grid gap-2" style="max-width: 560px;">
+        <button type="button" class="btn btn-primary" onclick="window.print()">
+            <i class="bi bi-printer"></i> Print / Save as PDF
+        </button>
+        <a th:if="${r.whatsappLink != null}" th:href="${r.whatsappLink}" target="_blank"
+           class="btn btn-outline-success"><i class="bi bi-whatsapp"></i> Send on WhatsApp</a>
+        <a href="/rent" class="btn btn-outline-secondary">Back to Rent</a>
+    </div>
+</main>
+
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Move out')}"></head>
+<body>
+<th:block th:replace="~{fragments :: menu('tenants')}"></th:block>
+
+<main class="container app-main">
+    <h1 class="page-title">Move out</h1>
+    <div th:replace="~{fragments :: alerts}"></div>
+
+    <div class="app-card mb-3">
+        <div class="fw-bold" th:text="${tenant.name}"></div>
+        <div class="small text-muted"
+             th:text="'Room ' + ${tenant.room.roomNumber} + ' | ' + ${tenant.phone} + ' | Joined ' + ${@fmt.date(tenant.joinDate)}"></div>
+        <div class="row g-2 text-center mt-2">
+            <div class="col-6">
+                <div class="small text-muted">Deposit paid</div>
+                <div class="fw-bold" th:text="${@fmt.money(deposit)}"></div>
+            </div>
+            <div class="col-6">
+                <div class="small text-muted">Pending rent</div>
+                <div class="fw-bold text-danger" th:text="${@fmt.money(pendingTotal)}"></div>
+            </div>
+        </div>
+    </div>
+
+    <div th:if="${pendingTotal.signum() gt 0}" class="alert alert-warning small">
+        This tenant still has pending rent. If you keep it from the deposit, enter that amount below as the
+        deduction. The unpaid months stay listed on the Rent page until you record payments for them.
+    </div>
+
+    <div class="app-card">
+        <form th:action="@{/tenants/{id}/moveout(id=${tenant.id})}" method="post" id="moveOutForm"
+              th:attr="data-deposit=${deposit}" class="row g-3"
+              onsubmit="return confirm('Move this tenant out? This frees the bed.');">
+
+            <div class="col-12 col-md-4">
+                <label class="form-label">Leave date</label>
+                <input type="date" name="leaveDate" class="form-control" th:value="${today}" th:max="${today}" required>
+            </div>
+            <div class="col-6 col-md-4">
+                <label class="form-label">Amount you keep from deposit</label>
+                <input type="number" step="0.01" min="0" name="deduction" id="deduction" class="form-control"
+                       value="0">
+            </div>
+            <div class="col-6 col-md-4">
+                <label class="form-label">Refund date</label>
+                <input type="date" name="refundDate" class="form-control" th:value="${today}">
+            </div>
+            <div class="col-12">
+                <label class="form-label">Reason for deduction (optional)</label>
+                <input name="deductionReason" class="form-control" placeholder="e.g. unpaid rent, damaged door">
+            </div>
+
+            <div class="col-12">
+                <div class="border rounded p-2 text-center bg-light">
+                    Refund to tenant: <b class="fs-5">₹<span id="refundPreview"></span></b>
+                </div>
+            </div>
+
+            <div class="col-12 col-md-6">
+                <button class="btn btn-danger w-100">Confirm move out</button>
+            </div>
+            <div class="col-12 col-md-6">
+                <a href="/tenants" class="btn btn-outline-secondary w-100">Cancel</a>
+            </div>
+        </form>
+    </div>
+</main>
+
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+<script>
+    const form = document.getElementById('moveOutForm');
+    const deposit = parseFloat(form.dataset.deposit) || 0;
+    const deduction = document.getElementById('deduction');
+    const preview = document.getElementById('refundPreview');
+    function update() {
+        const d = parseFloat(deduction.value) || 0;
+        preview.textContent = (deposit - d).toFixed(2);
+    }
+    deduction.addEventListener('input', update);
+    update();
+</script>
+</body>
+</html>

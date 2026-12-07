@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Home')}"></head>
+<body>
+<th:block th:replace="~{fragments :: menu('home')}"></th:block>
+
+<style>
+    .action-tile {
+        display: flex; flex-direction: column; align-items: center; gap: 0.25rem;
+        padding: 0.8rem 0.4rem; background: #fff; border: 1px solid var(--bs-border-color);
+        border-radius: 1rem; text-decoration: none; color: var(--bs-body-color);
+        font-size: 0.8rem; font-weight: 600; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+    }
+    .action-tile i { font-size: 1.5rem; color: var(--bs-primary); }
+    .action-tile:hover { background: #f8f9fc; }
+    .stat-icon {
+        width: 38px; height: 38px; border-radius: 0.7rem; margin-bottom: 0.35rem;
+        display: inline-flex; align-items: center; justify-content: center; font-size: 1.1rem;
+    }
+    .stat-value-sm { font-size: 1.05rem; font-weight: 700; line-height: 1.4; }
+    .list-row {
+        display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 0;
+        border-bottom: 1px solid var(--bs-border-color);
+    }
+    .list-row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .list-row:first-child { padding-top: 0; }
+</style>
+
+<main class="container app-main">
+
+    <div class="d-flex justify-content-between align-items-end mb-3">
+        <h1 class="page-title mb-0">Dashboard</h1>
+        <span class="small text-muted" th:text="${@fmt.date(today)}"></span>
+    </div>
+
+    <div th:replace="~{fragments :: alerts}"></div>
+
+    <!-- quick actions -->
+    <div class="row g-2 mb-3">
+        <div class="col-4">
+            <a href="/tenants" class="action-tile"><i class="bi bi-person-plus"></i><span>Add tenant</span></a>
+        </div>
+        <div class="col-4">
+            <a href="/rent" class="action-tile"><i class="bi bi-cash-coin"></i><span>Record payment</span></a>
+        </div>
+        <div class="col-4">
+            <a href="/rooms" class="action-tile"><i class="bi bi-door-open"></i><span>Add room</span></a>
+        </div>
+    </div>
+
+    <!-- rooms and beds -->
+    <div class="row g-2 mb-3">
+        <div class="col-6 col-md-3">
+            <div class="stat text-start">
+                <div class="stat-icon bg-primary-subtle text-primary"><i class="bi bi-door-open"></i></div>
+                <div class="stat-label">Total rooms</div>
+                <div class="stat-value" th:text="${d.totalRooms}"></div>
+                <div class="small text-muted"
+                     th:text="${d.roomsUnderRepair gt 0} ? ${d.roomsUnderRepair} + ' under repair' : 'all available'"></div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat text-start">
+                <div class="stat-icon bg-success-subtle text-success"><i class="bi bi-people"></i></div>
+                <div class="stat-label">Tenants</div>
+                <div class="stat-value" th:text="${d.currentTenants}"></div>
+                <div class="small text-muted">living now</div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat text-start">
+                <div class="stat-icon bg-warning-subtle text-warning-emphasis"><i class="bi bi-person-fill"></i></div>
+                <div class="stat-label">Beds occupied</div>
+                <div class="stat-value" th:text="${d.occupiedBeds} + ' / ' + ${d.totalBeds}"></div>
+                <div class="small text-muted" th:text="${d.occupancyPercent} + '% full'"></div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat text-start">
+                <div class="stat-icon bg-success-subtle text-success"><i class="bi bi-check2-square"></i></div>
+                <div class="stat-label">Vacant beds</div>
+                <div class="stat-value text-success" th:text="${d.vacantBeds}"></div>
+                <div class="small text-muted">ready to rent</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- money -->
+    <div class="row g-2 mb-3">
+        <div class="col-4">
+            <div class="stat">
+                <div class="stat-label">Collected</div>
+                <div class="stat-value-sm text-success" th:text="${@fmt.money(d.collectedThisMonth)}"></div>
+                <div class="small text-muted">this month</div>
+            </div>
+        </div>
+        <div class="col-4">
+            <div class="stat">
+                <div class="stat-label">Pending</div>
+                <div class="stat-value-sm" th:text="${@fmt.money(d.totalPending)}"></div>
+                <div class="small text-muted" th:text="${d.pendingTenants} + ' tenant(s)'"></div>
+            </div>
+        </div>
+        <div class="col-4">
+            <div class="stat">
+                <div class="stat-label">Overdue</div>
+                <div class="stat-value-sm text-danger" th:text="${@fmt.money(d.overdueAmount)}"></div>
+                <div class="small text-muted" th:text="${d.overdueTenants} + ' tenant(s)'"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- this month's progress -->
+    <div class="app-card mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="fw-semibold" th:text="'Rent for ' + ${@fmt.monthLong(today)}"></div>
+            <div class="small text-muted" th:text="${d.progressPercent} + '% collected'"></div>
+        </div>
+        <div class="progress" style="height: 10px;">
+            <div class="progress-bar bg-success" role="progressbar"
+                 th:style="'width:' + ${d.progressPercent} + '%'"></div>
+        </div>
+        <div class="d-flex justify-content-between small mt-2">
+            <span class="text-muted">Collected
+                <b class="text-body" th:text="${@fmt.money(d.paidForThisMonth)}"></b></span>
+            <span class="text-muted">Expected
+                <b class="text-body" th:text="${@fmt.money(d.expectedThisMonth)}"></b></span>
+        </div>
+    </div>
+
+    <!-- overdue -->
+    <div class="app-card mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="section-title mb-0">
+                <i class="bi bi-exclamation-circle text-danger"></i> Overdue rent
+            </div>
+            <a th:if="${d.overdueCount gt 5}" href="/rent" class="small"
+               th:text="'View all ' + ${d.overdueCount}"></a>
+        </div>
+
+        <div th:if="${#lists.isEmpty(d.overdueList)}" class="text-muted small py-2">
+            <i class="bi bi-check-circle text-success"></i> No overdue rent.
+        </div>
+
+        <div class="list-row" th:each="v : ${d.overdueList}">
+            <div class="flex-grow-1">
+                <div class="fw-semibold" th:text="${v.due.tenant.name}"></div>
+                <div class="small text-muted"
+                     th:text="'Room ' + ${v.due.tenant.room.roomNumber} + ' | ' + ${@fmt.month(v.due.rentMonth)}"></div>
+            </div>
+            <div class="text-end">
+                <div class="fw-bold text-danger" th:text="${@fmt.money(v.pending)}"></div>
+                <div class="small text-danger" th:text="${@fmt.dueIn(v.due.dueDate)}"></div>
+            </div>
+            <a th:if="${v.whatsappLink != null}" th:href="${v.whatsappLink}" target="_blank"
+               class="btn btn-outline-success btn-sm" title="WhatsApp reminder"><i class="bi bi-whatsapp"></i></a>
+        </div>
+    </div>
+
+    <!-- upcoming -->
+    <div class="app-card mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="section-title mb-0">
+                <i class="bi bi-calendar-event text-primary"></i> Due in the next 7 days
+            </div>
+            <a th:if="${d.upcomingCount gt 8}" href="/rent" class="small"
+               th:text="'View all ' + ${d.upcomingCount}"></a>
+        </div>
+
+        <div th:if="${#lists.isEmpty(d.upcomingList)}" class="text-muted small py-2">
+            Nothing is due in the next 7 days.
+        </div>
+
+        <div class="list-row" th:each="v : ${d.upcomingList}">
+            <div class="flex-grow-1">
+                <div class="fw-semibold" th:text="${v.due.tenant.name}"></div>
+                <div class="small text-muted"
+                     th:text="'Room ' + ${v.due.tenant.room.roomNumber} + ' | ' + ${@fmt.date(v.due.dueDate)}"></div>
+            </div>
+            <div class="text-end">
+                <div class="fw-bold" th:text="${@fmt.money(v.pending)}"></div>
+                <div class="small text-muted" th:text="${@fmt.dueIn(v.due.dueDate)}"></div>
+            </div>
+            <a th:if="${v.whatsappLink != null}" th:href="${v.whatsappLink}" target="_blank"
+               class="btn btn-outline-success btn-sm" title="WhatsApp reminder"><i class="bi bi-whatsapp"></i></a>
+        </div>
+    </div>
+
+</main>
+
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>
