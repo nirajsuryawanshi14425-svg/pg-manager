@@ -25,4 +25,9 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     BigDecimal sumForRentMonth(@Param("rentMonth") LocalDate rentMonth);
 
     List<Payment> findTop10ByOrderByPaidDateDescIdDesc();
+
+    List<Payment> findByRentDueTenantIdOrderByPaidDateDescIdDesc(Long tenantId);
+
+    boolean existsByRentDueIdAndAmountAndPaymentModeAndPaidDate(Long rentDueId, BigDecimal amount,
+                                                                String paymentMode, LocalDate paidDate);
 }

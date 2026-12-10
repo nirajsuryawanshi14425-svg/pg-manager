@@ -14,6 +14,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 
 @Controller
@@ -46,6 +47,7 @@ public class RentController {
         model.addAttribute("tenantsPending", tenantsPending);
         model.addAttribute("payments", rentService.getRecentPayments());
         model.addAttribute("today", LocalDate.now());
+        model.addAttribute("exportMonth", YearMonth.now().toString());
         return "rent";
     }
 
@@ -56,14 +58,14 @@ public class RentController {
                       @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate paidDate,
                       @RequestParam String paymentMode,
                       @RequestParam(required = false) String referenceNo,
+                      @RequestParam(defaultValue = "false") boolean allowSimilar,
                       RedirectAttributes redirectAttributes) {
         try {
-            rentService.addPayment(dueId, amount, paidDate, paymentMode, referenceNo);
+            rentService.addPayment(dueId, amount, paidDate, paymentMode, referenceNo, allowSimilar);
             redirectAttributes.addFlashAttribute("success", "Payment recorded");
         } catch (IllegalArgumentException | IllegalStateException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
         }
         return "redirect:/rent";
-
     }
 }

@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Tenant')}"></head>
+<body>
+<th:block th:replace="~{fragments :: menu('tenants')}"></th:block>
+<div th:replace="~{fragments :: alerts}"></div>
+
+<style>
+  .avatar {
+      width: 54px; height: 54px; border-radius: 50%; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.5rem; font-weight: 700; color: #fff;
+      background: linear-gradient(135deg, var(--brand), var(--brand-dark));
+  }
+  .stat-value-sm { font-size: 1.05rem; font-weight: 700; line-height: 1.4; }
+  .list-row {
+      display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 0;
+      border-bottom: 1px solid var(--bs-border-color);
+  }
+  .list-row:last-child { border-bottom: 0; padding-bottom: 0; }
+  .list-row:first-child { padding-top: 0; }
+  .kv { display: flex; justify-content: space-between; gap: 1rem; padding: 0.45rem 0; }
+  .kv + .kv { border-top: 1px solid var(--bs-border-color); }
+  .kv span:first-child { color: #6b7280; }
+  .kv span:last-child { text-align: right; font-weight: 600; }
+</style>
+
+<main class="container app-main">
+
+  <a href="/tenants" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> All tenants</a>
+
+  <!-- header -->
+  <div class="app-card mt-2 mb-3">
+    <div class="d-flex gap-3 align-items-center">
+      <div class="avatar" th:text="${#strings.toUpperCase(#strings.substring(pr.tenant.name, 0, 1))}"></div>
+      <div class="flex-grow-1">
+        <div class="h5 mb-0" th:text="${pr.tenant.name}"></div>
+        <div class="small text-muted" th:if="${pr.tenant.leaveDate == null}"
+             th:text="'Room ' + ${pr.tenant.room.roomNumber} + ' | living here'"></div>
+        <div class="small text-muted" th:if="${pr.tenant.leaveDate != null}"
+             th:text="'Room ' + ${pr.tenant.room.roomNumber} + ' | moved out ' + ${@fmt.date(pr.tenant.leaveDate)}"></div>
+      </div>
+      <span class="badge bg-success" th:if="${pr.tenant.leaveDate == null}">Current</span>
+      <span class="badge bg-secondary" th:if="${pr.tenant.leaveDate != null}">Past tenant</span>
+    </div>
+
+    <div class="small text-muted mt-3" th:text="${pr.tenant.phone}"></div>
+    <div class="d-flex gap-2 mt-1">
+      <a th:if="${pr.callLink != null}" th:href="${pr.callLink}"
+         class="btn btn-outline-primary btn-sm flex-fill"><i class="bi bi-telephone"></i> Call</a>
+      <a th:if="${pr.whatsappLink != null}" th:href="${pr.whatsappLink}" target="_blank"
+         class="btn btn-outline-success btn-sm flex-fill"><i class="bi bi-whatsapp"></i> WhatsApp</a>
+    </div>
+
+    <div class="d-flex gap-2 mt-2" th:if="${pr.tenant.leaveDate == null}">
+      <a th:href="@{/tenants/{id}/edit(id=${pr.tenant.id})}"
+         class="btn btn-outline-secondary btn-sm flex-fill"><i class="bi bi-pencil"></i> Edit</a>
+      <a th:href="@{/tenants/{id}/moveout(id=${pr.tenant.id})}"
+         class="btn btn-outline-danger btn-sm flex-fill"><i class="bi bi-box-arrow-right"></i> Move out</a>
+    </div>
+
+    <div class="mt-2">
+      <a th:href="@{/export/tenant/{id}(id=${pr.tenant.id})}" class="btn btn-outline-primary btn-sm w-100">
+        <i class="bi bi-file-earmark-excel"></i> Export this tenant to Excel
+      </a>
+    </div>
+  </div>
+
+  <!-- summary -->
+  <div class="row g-2 mb-3">
+    <div class="col-6 col-md-3">
+      <div class="stat">
+        <div class="stat-label">Monthly rent</div>
+        <div class="stat-value-sm" th:text="${@fmt.money(pr.tenant.monthlyRent)}"></div>
+        <div class="small text-muted" th:text="'due on day ' + ${pr.tenant.rentDueDay}"></div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="stat">
+        <div class="stat-label">Joined</div>
+        <div class="stat-value-sm" th:text="${@fmt.date(pr.tenant.joinDate)}"></div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="stat">
+        <div class="stat-label">Total paid</div>
+        <div class="stat-value-sm text-success" th:text="${@fmt.money(pr.totalPaid)}"></div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="stat">
+        <div class="stat-label">Pending</div>
+        <div class="stat-value-sm"
+             th:classappend="${pr.totalPending.signum() gt 0} ? 'text-danger' : 'text-success'"
+             th:text="${@fmt.money(pr.totalPending)}"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+
+    <!-- personal details -->
+    <div class="col-12 col-md-6">
+      <div class="app-card h-100">
+        <div class="section-title">Details</div>
+        <div class="kv">
+          <span>ID proof</span>
+          <span th:text="${#strings.isEmpty(pr.tenant.idProofNumber)} ? '-' : ${pr.tenant.idProofNumber}"></span>
+        </div>
+        <div class="kv">
+          <span>Guardian</span>
+          <span th:text="${#strings.isEmpty(pr.tenant.guardianName)} ? '-' : ${pr.tenant.guardianName}"></span>
+        </div>
+        <div class="kv">
+          <span>Guardian phone</span>
+          <span th:text="${#strings.isEmpty(pr.tenant.guardianPhone)} ? '-' : ${pr.tenant.guardianPhone}"></span>
+        </div>
+        <div class="d-flex gap-2 mt-2" th:if="${pr.guardianCallLink != null}">
+          <a th:href="${pr.guardianCallLink}"
+             class="btn btn-outline-primary btn-sm flex-fill"><i class="bi bi-telephone"></i> Call guardian</a>
+          <a th:href="${pr.guardianWhatsappLink}" target="_blank"
+             class="btn btn-outline-success btn-sm flex-fill"><i class="bi bi-whatsapp"></i> WhatsApp</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- deposit -->
+    <div class="col-12 col-md-6">
+      <div class="app-card h-100">
+        <div class="section-title">Deposit</div>
+        <div class="kv">
+          <span>Deposit collected</span>
+          <span th:text="${@fmt.money(pr.tenant.depositAmount)}"></span>
+        </div>
+
+        <div th:if="${pr.tenant.leaveDate == null}" class="small text-muted mt-2">
+          <i class="bi bi-info-circle"></i> You are holding this deposit. It is settled when the tenant
+          moves out.
+        </div>
+
+        <div th:if="${pr.tenant.leaveDate != null}">
+          <div class="kv">
+            <span>Kept by you</span>
+            <span th:text="${@fmt.money(pr.tenant.depositDeduction)}"></span>
+          </div>
+          <div class="kv" th:if="${!#strings.isEmpty(pr.tenant.deductionReason)}">
+            <span>Reason</span>
+            <span th:text="${pr.tenant.deductionReason}"></span>
+          </div>
+          <div class="kv">
+            <span>Refunded</span>
+            <span class="text-success" th:text="${@fmt.money(pr.tenant.refundAmount)}"></span>
+          </div>
+          <div class="kv">
+            <span>Refund date</span>
+            <span th:text="${@fmt.date(pr.tenant.refundDate)}"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- rent history by month -->
+  <div class="app-card mb-3">
+    <div class="section-title">Rent history</div>
+
+    <div th:if="${#lists.isEmpty(pr.months)}" class="text-muted small">
+      No rent has been generated yet.
+    </div>
+
+    <div class="list-row" th:each="m : ${pr.months}">
+      <div class="flex-grow-1">
+        <div class="fw-semibold js-month" th:text="${@fmt.monthLong(m.due.rentMonth)}"></div>
+        <div class="small text-muted" th:text="'Due ' + ${@fmt.date(m.due.dueDate)}"></div>
+      </div>
+      <div class="text-end">
+                <span class="badge"
+                      th:text="${m.status}"
+                      th:classappend="${m.status == 'PAID'} ? 'bg-success'
+                                    : (${m.status == 'OVERDUE'} ? 'bg-danger'
+                                    : (${m.status == 'PARTIAL'} ? 'bg-warning text-dark' : 'bg-secondary'))">
+                </span>
+        <div class="small mt-1">
+          <span th:text="${@fmt.money(m.paid)}"></span> of
+          <span th:text="${@fmt.money(m.due.amountDue)}"></span>
+        </div>
+        <button type="button" class="btn btn-link btn-sm p-0"
+                data-bs-toggle="modal" data-bs-target="#editDueModal"
+                th:data-id="${m.due.id}"
+                th:data-amount="${m.due.amountDue}"
+                th:data-due-date="${m.due.dueDate}"
+                th:data-paid="${m.paid}">
+          <i class="bi bi-pencil"></i> Correct rent
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- payment history -->
+  <div class="app-card p-0 mb-3">
+    <div class="section-title px-3 pt-3 mb-2">Payment history</div>
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead>
+        <tr><th>Date</th><th>For month</th><th>Amount</th><th>Mode</th><th>Reference</th><th></th></tr>
+        </thead>
+        <tbody>
+        <tr th:each="pay : ${pr.payments}">
+          <td th:text="${@fmt.date(pay.paidDate)}"></td>
+          <td th:text="${@fmt.month(pay.rentDue.rentMonth)}"></td>
+          <td class="fw-semibold" th:text="${@fmt.money(pay.amount)}"></td>
+          <td th:text="${pay.paymentMode}"></td>
+          <td th:text="${pay.referenceNo}"></td>
+          <td class="text-end text-nowrap">
+            <a th:href="@{/receipts/{id}(id=${pay.id})}" class="btn btn-outline-primary btn-sm"
+               title="Receipt"><i class="bi bi-receipt"></i></a>
+            <button type="button" class="btn btn-outline-secondary btn-sm" title="Edit payment"
+                    data-bs-toggle="modal" data-bs-target="#editPaymentModal"
+                    th:data-id="${pay.id}"
+                    th:data-amount="${pay.amount}"
+                    th:data-date="${pay.paidDate}"
+                    th:data-mode="${pay.paymentMode}"
+                    th:data-ref="${pay.referenceNo}">
+              <i class="bi bi-pencil"></i>
+            </button>
+            <form th:action="@{/payments/delete}" method="post" class="d-inline"
+                  data-confirm="Delete this payment? This cannot be undone.">
+              <input type="hidden" name="paymentId" th:value="${pay.id}">
+              <input type="hidden" name="tenantId" th:value="${pr.tenant.id}">
+              <button class="btn btn-outline-danger btn-sm" title="Delete payment">
+                <i class="bi bi-trash"></i>
+              </button>
+            </form>
+          </td>
+        </tr>
+        <tr th:if="${#lists.isEmpty(pr.payments)}">
+          <td colspan="6" class="text-center text-muted py-3">No payments yet.</td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+
+<!-- correct one month's rent -->
+<div class="modal fade" id="editDueModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" th:action="@{/dues/update}" method="post">
+      <input type="hidden" name="dueId">
+      <input type="hidden" name="tenantId" th:value="${pr.tenant.id}">
+      <div class="modal-header">
+        <h2 class="modal-title h5">Correct rent</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <div class="fw-semibold" data-month-label></div>
+          <div class="small text-muted">Already paid: <b data-paid-label></b></div>
+        </div>
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label">Rent for the month</label>
+            <input type="number" step="0.01" min="0.01" name="amount" class="form-control" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label">Due date</label>
+            <input type="date" name="dueDate" class="form-control" required>
+          </div>
+        </div>
+        <div class="small text-muted mt-2">
+          This changes only this month's record. No new record is created, and payments already
+          recorded are kept. The rent cannot be set lower than what is already paid.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-primary">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- edit one payment -->
+<div class="modal fade" id="editPaymentModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" th:action="@{/payments/update}" method="post">
+      <input type="hidden" name="paymentId">
+      <input type="hidden" name="tenantId" th:value="${pr.tenant.id}">
+      <div class="modal-header">
+        <h2 class="modal-title h5">Edit payment</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label">Amount received</label>
+            <input type="number" step="0.01" min="0.01" name="amount" class="form-control" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label">Date</label>
+            <input type="date" name="paidDate" class="form-control" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label">Mode</label>
+            <select name="paymentMode" class="form-select">
+              <option value="CASH">Cash</option>
+              <option value="UPI">UPI</option>
+              <option value="BANK">Bank</option>
+            </select>
+          </div>
+          <div class="col-6">
+            <label class="form-label">UPI reference</label>
+            <input name="referenceNo" class="form-control" placeholder="optional">
+          </div>
+        </div>
+        <div class="small text-muted mt-2">
+          The payment is changed in place. The total paid for the month cannot be more than its rent.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-primary">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+<script>
+  document.getElementById('editDueModal').addEventListener('show.bs.modal', function (event) {
+      var button = event.relatedTarget;
+      var modal = this;
+      modal.querySelector('[name=dueId]').value = button.getAttribute('data-id');
+      modal.querySelector('[name=amount]').value = button.getAttribute('data-amount');
+      modal.querySelector('[name=dueDate]').value = button.getAttribute('data-due-date');
+      modal.querySelector('[data-month-label]').textContent =
+          button.closest('.list-row').querySelector('.js-month').textContent.trim();
+      modal.querySelector('[data-paid-label]').textContent =
+          '₹' + Number(button.getAttribute('data-paid')).toLocaleString('en-IN');
+  });
+
+  document.getElementById('editPaymentModal').addEventListener('show.bs.modal', function (event) {
+      var button = event.relatedTarget;
+      var modal = this;
+      modal.querySelector('[name=paymentId]').value = button.getAttribute('data-id');
+      modal.querySelector('[name=amount]').value = button.getAttribute('data-amount');
+      modal.querySelector('[name=paidDate]').value = button.getAttribute('data-date');
+      modal.querySelector('[name=paymentMode]').value = button.getAttribute('data-mode');
+      modal.querySelector('[name=referenceNo]').value = button.getAttribute('data-ref') || '';
+  });
+</script>
+</body>
+</html>

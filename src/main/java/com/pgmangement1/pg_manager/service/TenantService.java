@@ -1,5 +1,6 @@
 package com.pgmangement1.pg_manager.service;
 
+import com.pgmangement1.pg_manager.config.Phones;
 import com.pgmangement1.pg_manager.entity.RentDue;
 import com.pgmangement1.pg_manager.entity.Room;
 import com.pgmangement1.pg_manager.entity.Tenant;
@@ -12,10 +13,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 public class TenantService {
+
+    // false: only people who live in the PG now are checked for duplicates.
+    // true:  past tenants are checked as well.
+    private static final boolean CHECK_PAST_TENANTS = false;
+
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
 
     private final TenantRepository tenantRepository;
     private final RoomRepository roomRepository;
@@ -45,59 +54,83 @@ public class TenantService {
                 .orElseThrow(() -> new IllegalArgumentException("Tenant not found"));
     }
 
-    public void addTenant(Tenant tenant, Long roomId, String rentType) {
+    public synchronized void addTenant(Tenant tenant, Long roomId, String rentType) {
+        String fullName = cleanName(tenant.getName());
+        if (fullName.isEmpty()) {
+            throw new IllegalArgumentException("Enter the tenant's full name");
+        }
+        String mobile = Phones.mobile10(tenant.getPhone());
+        if (mobile == null) {
+            throw new IllegalArgumentException("Enter a valid 10-digit mobile number");
+        }
+
+        // duplicates are checked before anything else is saved
+        checkDuplicates(null, fullName, mobile);
+
         Room room = roomRepository.findById(roomId)
                 .orElseThrow(() -> new IllegalArgumentException("Room not found"));
 
         if (!room.isActive()) {
             throw new IllegalStateException("Room " + room.getRoomNumber() + " is not available");
         }
-
         long occupied = tenantRepository.countByRoomIdAndLeaveDateIsNull(roomId);
         if (occupied >= room.getCapacity()) {
             throw new IllegalStateException("Room " + room.getRoomNumber() + " is full");
         }
 
-        tenant.setRoom(room);
-
+        BigDecimal rent;
         if ("SAME".equals(rentType)) {
-            tenant.setMonthlyRent(room.getRentPerBed());
-        } else if (tenant.getMonthlyRent() == null) {
-            throw new IllegalArgumentException("Enter the custom rent amount");
-        }
-
-        if (tenant.getJoinDate() == null) {
-            tenant.setJoinDate(LocalDate.now());
+            rent = room.getRentPerBed();
+        } else {
+            rent = tenant.getMonthlyRent();
+            if (rent == null || rent.signum() <= 0) {
+                throw new IllegalArgumentException("Enter the custom rent amount");
+            }
         }
 
         LocalDate today = LocalDate.now();
-        if (tenant.getJoinDate().isBefore(today.minusYears(5))
-                || tenant.getJoinDate().isAfter(today.plusMonths(1))) {
+        LocalDate joinDate = tenant.getJoinDate() == null ? today : tenant.getJoinDate();
+        if (joinDate.isBefore(today.minusYears(5)) || joinDate.isAfter(today.plusMonths(1))) {
             throw new IllegalArgumentException(
                     "Join date looks wrong. Check the year (allowed: last 5 years up to 1 month ahead)");
         }
 
-        if (tenant.getRentDueDay() == null) {
-            tenant.setRentDueDay(Math.min(tenant.getJoinDate().getDayOfMonth(), 28));
+        Integer dueDay = tenant.getRentDueDay();
+        if (dueDay == null) {
+            dueDay = Math.min(joinDate.getDayOfMonth(), 28);
+        } else if (dueDay < 1 || dueDay > 28) {
+            throw new IllegalArgumentException("Due day must be between 1 and 28");
         }
 
+        tenant.setName(fullName);
+        tenant.setPhone(mobile);
+        tenant.setGuardianName(blankToNull(tenant.getGuardianName()));
+        tenant.setGuardianPhone(cleanGuardianPhone(tenant.getGuardianPhone()));
+        tenant.setIdProofNumber(blankToNull(tenant.getIdProofNumber()));
+        tenant.setRoom(room);
+        tenant.setMonthlyRent(rent);
+        tenant.setJoinDate(joinDate);
+        tenant.setRentDueDay(dueDay);
         tenantRepository.save(tenant);
     }
 
     @Transactional
-    public void updateTenant(Long id, String name, String phone, String guardianName, String guardianPhone,
-                             String idProofNumber, BigDecimal monthlyRent, Integer rentDueDay,
-                             BigDecimal depositAmount, boolean applyToUnpaid) {
+    public synchronized void updateTenant(Long id, String name, String phone, String guardianName,
+                                          String guardianPhone, String idProofNumber, BigDecimal monthlyRent,
+                                          Integer rentDueDay, BigDecimal depositAmount, boolean applyToUnpaid) {
         Tenant tenant = getTenant(id);
 
         if (tenant.getLeaveDate() != null) {
             throw new IllegalStateException("This tenant has moved out and cannot be edited");
         }
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Enter the tenant's name");
+
+        String fullName = cleanName(name);
+        if (fullName.isEmpty()) {
+            throw new IllegalArgumentException("Enter the tenant's full name");
         }
-        if (phone == null || phone.replaceAll("\\D", "").length() < 10) {
-            throw new IllegalArgumentException("Enter a valid phone number (at least 10 digits)");
+        String mobile = Phones.mobile10(phone);
+        if (mobile == null) {
+            throw new IllegalArgumentException("Enter a valid 10-digit mobile number");
         }
         if (monthlyRent == null || monthlyRent.signum() <= 0) {
             throw new IllegalArgumentException("Enter a rent greater than 0");
@@ -109,14 +142,16 @@ public class TenantService {
             throw new IllegalArgumentException("Deposit cannot be negative");
         }
 
+        checkDuplicates(id, fullName, mobile);
+
         boolean rentChanged = tenant.getMonthlyRent() == null
                 || tenant.getMonthlyRent().compareTo(monthlyRent) != 0;
 
-        tenant.setName(name.trim());
-        tenant.setPhone(phone.trim());
-        tenant.setGuardianName(guardianName == null || guardianName.isBlank() ? null : guardianName.trim());
-        tenant.setGuardianPhone(guardianPhone == null || guardianPhone.isBlank() ? null : guardianPhone.trim());
-        tenant.setIdProofNumber(idProofNumber == null || idProofNumber.isBlank() ? null : idProofNumber.trim());
+        tenant.setName(fullName);
+        tenant.setPhone(mobile);
+        tenant.setGuardianName(blankToNull(guardianName));
+        tenant.setGuardianPhone(cleanGuardianPhone(guardianPhone));
+        tenant.setIdProofNumber(blankToNull(idProofNumber));
         tenant.setMonthlyRent(monthlyRent);
         tenant.setRentDueDay(rentDueDay);
         tenant.setDepositAmount(depositAmount);
@@ -170,5 +205,69 @@ public class TenantService {
         tenantRepository.save(tenant);
 
         return refund;
+    }
+
+    // ---------- duplicate checks ----------
+
+    private void checkDuplicates(Long excludeId, String fullName, String mobile) {
+        List<Tenant> others = tenantRepository.findAll().stream()
+                .filter(t -> excludeId == null || !excludeId.equals(t.getId()))
+                .filter(t -> CHECK_PAST_TENANTS || t.getLeaveDate() == null)
+                .toList();
+
+        for (Tenant other : others) {
+            String key = phoneKey(other.getPhone());
+            if (!key.isEmpty() && key.equals(mobile)) {
+                throw new IllegalStateException("Mobile number " + mobile + " is already registered to "
+                        + other.getName() + " (" + describe(other) + "). Each tenant needs a different mobile number.");
+            }
+        }
+
+        String wanted = nameKey(fullName);
+        for (Tenant other : others) {
+            if (nameKey(other.getName()).equals(wanted)) {
+                throw new IllegalStateException("A tenant named " + other.getName() + " is already registered ("
+                        + describe(other) + ", mobile " + other.getPhone() + "). If this is a different person, "
+                        + "add the surname or a middle name so they can be told apart.");
+            }
+        }
+    }
+
+    /** Mobile compared as 10 digits; if an old record has an odd number, its digits are compared. */
+    private String phoneKey(String phone) {
+        String mobile = Phones.mobile10(phone);
+        if (mobile != null) {
+            return mobile;
+        }
+        return phone == null ? "" : phone.replaceAll("\\D", "");
+    }
+
+    /** Name compared without capitals and without extra spaces. */
+    private String nameKey(String name) {
+        return cleanName(name).toLowerCase(Locale.ROOT);
+    }
+
+    private String describe(Tenant other) {
+        String room = other.getRoom() == null ? "no room" : "Room " + other.getRoom().getRoomNumber();
+        if (other.getLeaveDate() == null) {
+            return room + ", current tenant";
+        }
+        return room + ", moved out on " + other.getLeaveDate().format(DATE);
+    }
+
+    private String cleanName(String name) {
+        return name == null ? "" : name.trim().replaceAll("\\s+", " ");
+    }
+
+    private String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private String cleanGuardianPhone(String phone) {
+        if (phone == null || phone.isBlank()) {
+            return null;
+        }
+        String mobile = Phones.mobile10(phone);
+        return mobile != null ? mobile : phone.trim();
     }
 }

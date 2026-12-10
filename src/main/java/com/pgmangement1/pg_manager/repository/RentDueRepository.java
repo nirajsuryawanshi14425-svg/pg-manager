@@ -17,6 +17,8 @@ public interface RentDueRepository extends JpaRepository <RentDue, Long>{
 
     List<RentDue> findByTenantId(Long tenantId);
 
+    List<RentDue> findByTenantIdOrderByRentMonthDesc(Long tenantId);
+
     @Query("select sum(d.amountDue) from RentDue d where d.rentMonth = :rentMonth")
     BigDecimal sumAmountDueForMonth(@Param("rentMonth") LocalDate rentMonth);
 }

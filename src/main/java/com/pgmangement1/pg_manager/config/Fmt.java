@@ -60,6 +60,34 @@ public class Fmt {
         return Math.abs(days) + " days overdue";
     }
 
+    public String whatsapp(String phone) {
+        String number = normalizePhone(phone);
+        return number == null ? null : "https://wa.me/" + number;
+    }
+
+    public String tel(String phone) {
+        String number = normalizePhone(phone);
+        return number == null ? null : "tel:+" + number;
+    }
+
+    private String normalizePhone(String phone) {
+        if (phone == null) {
+            return null;
+        }
+        String digits = phone.replaceAll("\\D", "");
+
+        if (digits.length() == 11 && digits.startsWith("0")) {
+            digits = digits.substring(1);
+        }
+        if (digits.length() == 10) {
+            digits = "91" + digits;
+        }
+        if (digits.length() < 11 || digits.length() > 15) {
+            return null;
+        }
+        return digits;
+    }
+
     private String group(String digits) {
         if (digits.length() <= 3) {
             return digits;

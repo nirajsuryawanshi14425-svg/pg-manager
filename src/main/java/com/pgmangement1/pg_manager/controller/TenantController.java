@@ -30,9 +30,7 @@ public class TenantController {
 
     @GetMapping
     public String list(Model model) {
-        model.addAttribute("tenants", tenantService.getCurrentTenants());
-        model.addAttribute("pastTenants", tenantService.getPastTenants());
-        model.addAttribute("roomViews", roomService.getRoomViews());
+        fillListPage(model);
         model.addAttribute("tenant", new Tenant());
         return "tenants";
     }
@@ -41,14 +39,21 @@ public class TenantController {
     public String save(@ModelAttribute Tenant tenant,
                        @RequestParam Long roomId,
                        @RequestParam String rentType,
+                       Model model,
                        RedirectAttributes redirectAttributes) {
         try {
             tenantService.addTenant(tenant, roomId, rentType);
             redirectAttributes.addFlashAttribute("success", "Tenant added");
+            return "redirect:/tenants";
         } catch (IllegalArgumentException | IllegalStateException e) {
-            redirectAttributes.addFlashAttribute("error", e.getMessage());
+            // show the page again with the form still filled in and the popup open
+            fillListPage(model);
+            model.addAttribute("error", e.getMessage());
+            model.addAttribute("openAddTenant", true);
+            model.addAttribute("selectedRoomId", roomId);
+            model.addAttribute("selectedRentType", rentType);
+            return "tenants";
         }
-        return "redirect:/tenants";
     }
 
     @GetMapping("/{id}/edit")
@@ -83,7 +88,7 @@ public class TenantController {
             tenantService.updateTenant(id, name, phone, guardianName, guardianPhone, idProofNumber,
                     monthlyRent, rentDueDay, depositAmount, applyToUnpaid);
             redirectAttributes.addFlashAttribute("success", "Tenant updated");
-            return "redirect:/tenants";
+            return "redirect:/tenants/" + id;
         } catch (IllegalArgumentException | IllegalStateException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
             return "redirect:/tenants/" + id + "/edit";
@@ -133,5 +138,11 @@ public class TenantController {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
             return "redirect:/tenants/" + id + "/moveout";
         }
+    }
+
+    private void fillListPage(Model model) {
+        model.addAttribute("tenants", tenantService.getCurrentTenants());
+        model.addAttribute("pastTenants", tenantService.getPastTenants());
+        model.addAttribute("roomViews", roomService.getRoomViews());
     }
 }

@@ -6,7 +6,20 @@
 <div th:replace="~{fragments :: alerts}"></div>
 
 <main class="container app-main">
-  <h1 class="page-title">Pending rent</h1>
+
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="page-title mb-0">Pending rent</h1>
+    <div class="dropdown">
+      <button class="btn btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown">
+        <i class="bi bi-file-earmark-excel"></i> Export
+      </button>
+      <ul class="dropdown-menu dropdown-menu-end">
+        <li><a class="dropdown-item" th:href="@{/export/rent(month=${exportMonth})}">This month's rent records</a></li>
+        <li><a class="dropdown-item" th:href="@{/export/rent}">All rent records</a></li>
+        <li><a class="dropdown-item" th:href="@{/export/rent(pending=true)}">Pending rent only</a></li>
+      </ul>
+    </div>
+  </div>
 
   <div class="row g-2 mb-3">
     <div class="col-6">
@@ -88,6 +101,7 @@
           <form th:action="@{/rent/pay}" method="post" data-confirm-pay>
             <input type="hidden" name="dueId" th:value="${v.due.id}">
             <input type="hidden" name="amount" th:value="${v.pending}">
+            <input type="hidden" name="allowSimilar" value="true">
             <div class="d-flex gap-2">
               <button type="submit" name="paymentMode" value="CASH" class="btn btn-success btn-sm flex-fill">
                 <i class="bi bi-cash"></i> Cash paid
@@ -184,6 +198,15 @@
             <label class="form-label">UPI reference</label>
             <input name="referenceNo" class="form-control" placeholder="optional">
           </div>
+          <div class="col-12">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="allowSimilar" id="allowSimilar"
+                     value="true">
+              <label class="form-check-label small" for="allowSimilar">
+                This is a separate payment (record it even if an identical one already exists)
+              </label>
+            </div>
+          </div>
         </div>
       </div>
       <div class="modal-footer">
@@ -195,5 +218,11 @@
 </div>
 
 <th:block th:replace="~{fragments :: scripts}"></th:block>
+<script>
+  // the "separate payment" box always starts unticked
+  document.getElementById('payModal').addEventListener('show.bs.modal', function () {
+      document.getElementById('allowSimilar').checked = false;
+  });
+</script>
 </body>
 </html>
