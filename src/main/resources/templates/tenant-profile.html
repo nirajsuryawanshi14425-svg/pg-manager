@@ -72,7 +72,8 @@
       <div class="stat">
         <div class="stat-label">Monthly rent</div>
         <div class="stat-value-sm" th:text="${@fmt.money(pr.tenant.monthlyRent)}"></div>
-        <div class="small text-muted" th:text="'due on day ' + ${pr.tenant.rentDueDay}"></div>
+        <div class="small text-muted" th:if="${pr.tenant.leaveDate == null}"
+             th:text="'next due ' + ${@fmt.date(@dueDates.nextDueDate(pr.tenant))}"></div>
       </div>
     </div>
     <div class="col-6 col-md-3">
@@ -106,6 +107,14 @@
         <div class="kv">
           <span>ID proof</span>
           <span th:text="${#strings.isEmpty(pr.tenant.idProofNumber)} ? '-' : ${pr.tenant.idProofNumber}"></span>
+        </div>
+        <div class="kv">
+          <span>Rent due day</span>
+          <span th:text="${@dueDates.dueDayLabel(pr.tenant)}"></span>
+        </div>
+        <div class="kv">
+          <span>First month rent</span>
+          <span th:text="${pr.tenant.firstMonthPolicy == null ? 'PG default' : (pr.tenant.firstMonthPolicy == 'PRORATED' ? 'Prorated' : 'Full month')}"></span>
         </div>
         <div class="kv">
           <span>Guardian</span>

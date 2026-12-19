@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Permissions')}"></head>
+<body>
+<th:block th:replace="~{fragments :: menu('users')}"></th:block>
+<div th:replace="~{fragments :: alerts}"></div>
+
+<main class="container app-main">
+
+    <a href="/users" class="small text-decoration-none"><i class="bi bi-arrow-left"></i> Users and roles</a>
+    <h1 class="page-title mt-2 mb-1">Permissions</h1>
+    <div class="small text-muted mb-3">
+        What each role may do in <b th:text="${pg.name}"></b>. Every PG has its own table.
+        The Main Owner can always do everything. Users, backups and adding PGs stay with the Main Owner.
+    </div>
+
+    <form th:action="@{/users/permissions}" method="post">
+        <div class="app-card p-0 mb-3">
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                    <tr>
+                        <th>Function</th>
+                        <th class="text-center">Main Owner</th>
+                        <th class="text-center" th:each="r : ${roles}" th:text="${r.label}"></th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="p : ${permissions}">
+                        <td th:text="${p.label}"></td>
+                        <td class="text-center"><input type="checkbox" class="form-check-input" checked disabled></td>
+                        <td class="text-center" th:each="r : ${roles}">
+                            <input type="checkbox" class="form-check-input" name="grants"
+                                   th:value="${r.code + ':' + p.code}"
+                                   th:checked="${matrix.get(r).contains(p)}">
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="small text-muted mb-3">
+            If a role may not view rent, that role cannot open the dashboard either.
+            Changes apply the next time the person opens a page.
+        </div>
+        <button class="btn btn-primary">Save permissions</button>
+    </form>
+</main>
+
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>

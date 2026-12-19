@@ -9,10 +9,11 @@
     <div class="app-card mx-auto" style="max-width: 560px;">
 
         <div class="text-center mb-3">
-            <div class="h4 mb-0" th:text="${@app.name}"></div>
-            <div class="small text-muted" th:if="${!#strings.isEmpty(@app.address)}" th:text="${@app.address}"></div>
-            <div class="small text-muted" th:if="${!#strings.isEmpty(@app.phone)}"
-                 th:text="'Phone: ' + ${@app.phone}"></div>
+            <div class="h4 mb-0" th:text="${@pgService.current().name}"></div>
+            <div class="small text-muted" th:if="${!#strings.isEmpty(@pgService.current().address)}"
+                 th:text="${@pgService.current().address}"></div>
+            <div class="small text-muted" th:if="${!#strings.isEmpty(@pgService.current().phone)}"
+                 th:text="'Phone: ' + ${@pgService.current().phone}"></div>
         </div>
 
         <div class="text-center fw-bold border-top border-bottom py-1 mb-3">RENT RECEIPT</div>

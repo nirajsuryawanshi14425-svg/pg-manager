@@ -11,22 +11,34 @@ import java.util.List;
 
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
-
     @Query("select sum(p.amount) from Payment p where p.rentDue.id = :dueId")
     BigDecimal sumByRentDueId(@Param("dueId") Long dueId);
 
     @Query("select sum(p.amount) from Payment p where p.rentDue.id = :dueId and p.id <= :paymentId")
     BigDecimal sumUpToPayment(@Param("dueId") Long dueId, @Param("paymentId") Long paymentId);
 
-    @Query("select sum(p.amount) from Payment p where p.paidDate >= :startDate and p.paidDate <= :endDate")
-    BigDecimal sumPaidBetween(@Param("startDate") LocalDate startDate, @Param("endDate") LocalDate endDate);
+    @Query("select sum(p.amount) from Payment p where p.paidDate >= :startDate and p.paidDate <= :endDate "
+            + "and p.rentDue.tenant.room.pg.id = :pgId")
+    BigDecimal sumPaidBetween(@Param("startDate") LocalDate startDate,
+                              @Param("endDate") LocalDate endDate,
+                              @Param("pgId") Long pgId);
 
-    @Query("select sum(p.amount) from Payment p where p.rentDue.rentMonth = :rentMonth")
-    BigDecimal sumForRentMonth(@Param("rentMonth") LocalDate rentMonth);
+    @Query("select sum(p.amount) from Payment p "
+            + "where p.rentDue.rentMonth = :rentMonth and p.rentDue.tenant.room.pg.id = :pgId")
+    BigDecimal sumForRentMonth(@Param("rentMonth") LocalDate rentMonth, @Param("pgId") Long pgId);
 
-    List<Payment> findTop10ByOrderByPaidDateDescIdDesc();
+    /** Payments made against rent whose DUE DATE falls between two dates. */
+    @Query("select sum(p.amount) from Payment p where p.rentDue.dueDate >= :startDate "
+            + "and p.rentDue.dueDate <= :endDate and p.rentDue.tenant.room.pg.id = :pgId")
+    BigDecimal sumForDueDateBetween(@Param("startDate") LocalDate startDate,
+                                    @Param("endDate") LocalDate endDate,
+                                    @Param("pgId") Long pgId);
+
+    List<Payment> findTop10ByRentDueTenantRoomPgIdOrderByPaidDateDescIdDesc(Long pgId);
 
     List<Payment> findByRentDueTenantIdOrderByPaidDateDescIdDesc(Long tenantId);
+
+    List<Payment> findByRentDueTenantRoomPgId(Long pgId);
 
     boolean existsByRentDueIdAndAmountAndPaymentModeAndPaidDate(Long rentDueId, BigDecimal amount,
                                                                 String paymentMode, LocalDate paidDate);

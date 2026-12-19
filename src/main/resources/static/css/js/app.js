@@ -69,9 +69,52 @@ document.addEventListener('DOMContentLoaded', function () {
             if (field) { field.focus(); }
         });
     });
+
+    // 5. hide what this person is not allowed to use (the server refuses it as well)
+    var holder = document.getElementById('denied-rules');
+    if (holder) {
+        var rules = [];
+        try { rules = JSON.parse(holder.textContent); } catch (e) { rules = []; }
+        var compiled = rules.map(function (r) { return { method: r.m, regex: new RegExp(r.p) }; });
+
+        var denied = function (method, url) {
+            var path;
+            try { path = new URL(url, window.location.origin).pathname; } catch (e) { return false; }
+            return compiled.some(function (r) { return r.method === method && r.regex.test(path); });
+        };
+
+        if (compiled.length > 0) {
+            document.querySelectorAll('a[href]').forEach(function (link) {
+                if (denied('GET', link.getAttribute('href'))) { link.classList.add('d-none'); }
+            });
+
+            var hiddenModals = [];
+            document.querySelectorAll('form[action]').forEach(function (form) {
+                var method = (form.getAttribute('method') || 'GET').toUpperCase();
+                if (denied(method, form.getAttribute('action'))) {
+                    var modal = form.closest('.modal');
+                    if (modal) { hiddenModals.push(modal.id); } else { form.classList.add('d-none'); }
+                }
+            });
+            hiddenModals.forEach(function (id) {
+                document.querySelectorAll('[data-bs-target="#' + id + '"]').forEach(function (b) {
+                    b.classList.add('d-none');
+                });
+            });
+
+            document.querySelectorAll('.dropdown').forEach(function (dropdown) {
+                var items = dropdown.querySelectorAll('.dropdown-menu a.dropdown-item');
+                if (items.length > 0 && Array.prototype.every.call(items, function (i) {
+                    return i.classList.contains('d-none');
+                })) {
+                    dropdown.classList.add('d-none');
+                }
+            });
+        }
+    }
 });
 
-// 5. ask before risky actions, and lock the buttons after the first tap so nothing is sent twice
+// 6. ask before risky actions, and lock the buttons after the first tap so nothing is sent twice
 //    - <form data-confirm="Are you sure?">            fixed message
 //    - <form data-confirm-pay> inside a rent card      message built from the card
 document.addEventListener('submit', function (event) {

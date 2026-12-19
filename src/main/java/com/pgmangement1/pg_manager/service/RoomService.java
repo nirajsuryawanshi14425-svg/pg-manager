@@ -1,39 +1,65 @@
 package com.pgmangement1.pg_manager.service;
 
+import com.pgmangement1.pg_manager.audit.AuditAction;
+import com.pgmangement1.pg_manager.audit.AuditSnapshots;
+import com.pgmangement1.pg_manager.audit.AuditValues;
 import com.pgmangement1.pg_manager.dto.RoomView;
 import com.pgmangement1.pg_manager.entity.Room;
 import com.pgmangement1.pg_manager.entity.Tenant;
 import com.pgmangement1.pg_manager.repository.RoomRepository;
 import com.pgmangement1.pg_manager.repository.TenantRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class RoomService {
 
     private final RoomRepository roomRepository;
     private final TenantRepository tenantRepository;
+    private final PgService pgService;
+    private final AuditLogService audit;
 
-    public RoomService(RoomRepository roomRepository, TenantRepository tenantRepository) {
+    public RoomService(RoomRepository roomRepository,
+                       TenantRepository tenantRepository,
+                       PgService pgService,
+                       AuditLogService audit) {
         this.roomRepository = roomRepository;
         this.tenantRepository = tenantRepository;
+        this.pgService = pgService;
+        this.audit = audit;
     }
 
     public List<Room> getAllRooms() {
-        return roomRepository.findAll();
+        return roomRepository.findByPgIdOrderByRoomNumberAsc(pgService.currentId());
     }
 
     public Room getRoom(Long id) {
-        return roomRepository.findById(id)
+        Room room = roomRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Room not found"));
+        pgService.check(room.getPg());
+        return room;
     }
 
+    @Transactional
     public Room saveRoom(Room room) {
-        return roomRepository.save(room);
+        room.setId(null);
+        room.setPg(pgService.current());
+        if (room.getRoomNumber() != null) {
+            room.setRoomNumber(room.getRoomNumber().trim());
+        }
+        Room saved = roomRepository.save(room);
+
+        audit.record(AuditAction.ROOM_ADDED, saved.getPg(), saved.getId(),
+                "Room " + saved.getRoomNumber() + " was added with " + saved.getCapacity() + " bed(s)",
+                null, AuditSnapshots.room(saved));
+        return saved;
     }
 
+    @Transactional
     public void updateRoom(Long id, String roomNumber, int capacity, BigDecimal rentPerBed, boolean active) {
         Room room = getRoom(id);
 
@@ -47,7 +73,7 @@ public class RoomService {
         if (rentPerBed == null || rentPerBed.signum() < 0) {
             throw new IllegalArgumentException("Enter a valid rent");
         }
-        if (roomRepository.existsByRoomNumberAndIdNot(number, id)) {
+        if (roomRepository.existsByPgIdAndRoomNumberAndIdNot(room.getPg().getId(), number, id)) {
             throw new IllegalArgumentException("Room " + number + " already exists");
         }
 
@@ -60,15 +86,31 @@ public class RoomService {
             throw new IllegalStateException("Move the tenants out first before marking this room unavailable");
         }
 
+        Map<String, String> before = AuditSnapshots.room(room);
+        boolean wasActive = room.isActive();
+
         room.setRoomNumber(number);
         room.setCapacity(capacity);
         room.setRentPerBed(rentPerBed);
         room.setActive(active);
         roomRepository.save(room);
+
+        AuditValues.Diff diff = AuditValues.diff(before, AuditSnapshots.room(room));
+        if (!diff.isEmpty()) {
+            AuditAction action = AuditAction.ROOM_UPDATED;
+            if (wasActive && !active) {
+                action = AuditAction.ROOM_DEACTIVATED;
+            } else if (!wasActive && active) {
+                action = AuditAction.ROOM_ACTIVATED;
+            }
+            audit.record(action, room.getPg(), room.getId(),
+                    "Room " + room.getRoomNumber() + ": " + action.getLabel().toLowerCase(),
+                    diff.before(), diff.after());
+        }
     }
 
     public List<RoomView> getRoomViews() {
-        return roomRepository.findAll().stream().map(room -> {
+        return getAllRooms().stream().map(room -> {
             List<String> names = tenantRepository.findByRoomIdAndLeaveDateIsNull(room.getId())
                     .stream().map(Tenant::getName).toList();
 

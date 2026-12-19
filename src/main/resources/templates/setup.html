@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Setup')}"></head>
+<body class="login-body">
+<div th:replace="~{fragments :: alerts}"></div>
+
+<main class="login-card app-card" style="max-width: 440px;">
+    <div class="text-center mb-3">
+        <div class="login-icon"><i class="bi bi-person-lock"></i></div>
+        <h1 class="h4 mb-1">Create the first account</h1>
+        <div class="text-muted small">This becomes the Main Owner of all your PGs.</div>
+    </div>
+
+    <form th:action="@{/setup}" method="post" class="row g-2">
+        <div class="col-12">
+            <label class="form-label">Setup code</label>
+            <input type="password" name="setupCode" class="form-control" autocomplete="off" required>
+            <div class="small text-muted">The code in <code>app.setup-code</code> in application.properties.</div>
+        </div>
+        <div class="col-12">
+            <label class="form-label">Your full name</label>
+            <input name="fullName" class="form-control" th:value="${fullName}" required>
+        </div>
+        <div class="col-12">
+            <label class="form-label">Email (used to log in)</label>
+            <input type="email" name="email" class="form-control" th:value="${email}" required>
+        </div>
+        <div class="col-12">
+            <label class="form-label">Mobile number (optional)</label>
+            <input name="mobile" class="form-control" inputmode="tel" th:value="${mobile}">
+        </div>
+        <div class="col-12">
+            <label class="form-label">Password</label>
+            <input type="password" name="password" class="form-control" autocomplete="new-password" required>
+            <div class="small text-muted">At least 8 characters, with letters and numbers.</div>
+        </div>
+        <div class="col-12">
+            <label class="form-label">Repeat the password</label>
+            <input type="password" name="confirmPassword" class="form-control" autocomplete="new-password" required>
+        </div>
+        <div class="col-12">
+            <button class="btn btn-primary w-100 mt-2">Create account</button>
+        </div>
+    </form>
+</main>
+
+</body>
+</html>

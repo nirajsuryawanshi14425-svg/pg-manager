@@ -1,6 +1,12 @@
 package com.pgmangement1.pg_manager.entity;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import lombok.Data;
 import org.springframework.format.annotation.DateTimeFormat;
 
@@ -10,6 +16,7 @@ import java.time.LocalDate;
 @Entity
 @Data
 public class Tenant {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -27,7 +34,11 @@ public class Tenant {
     private Room room;
 
     private BigDecimal monthlyRent;
-    private Integer rentDueDay;
+
+    /** FULL or PRORATED: how this tenant's first month is charged. Copied from the PG default when added. */
+    @Column(name = "first_month_policy")
+    private String firstMonthPolicy;
+
     private BigDecimal depositAmount;
 
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
@@ -36,11 +47,18 @@ public class Tenant {
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate leaveDate;
 
-    // deposit refund (filled when the tenant leaves)
     private BigDecimal depositDeduction;
     private String deductionReason;
     private BigDecimal refundAmount;
 
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate refundDate;
+
+    /**
+     * The day of the month the rent is due: always the day of the joining date.
+     * It is not stored, it is calculated, so it can never get out of step with the joining date.
+     */
+    public Integer getRentDueDay() {
+        return joinDate == null ? null : joinDate.getDayOfMonth();
+    }
 }

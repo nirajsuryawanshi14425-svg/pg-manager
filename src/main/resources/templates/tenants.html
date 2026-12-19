@@ -66,13 +66,16 @@
                             <div class="fw-semibold" th:text="${@fmt.money(t.monthlyRent)}"></div>
                         </div>
                         <div class="col-4">
-                            <div class="small text-muted">Due day</div>
-                            <div class="fw-semibold" th:text="${t.rentDueDay}"></div>
+                            <div class="small text-muted">Next due</div>
+                            <div class="fw-semibold" th:text="${@fmt.date(@dueDates.nextDueDate(t))}"></div>
                         </div>
                         <div class="col-4">
                             <div class="small text-muted">Joined</div>
                             <div class="fw-semibold" th:text="${@fmt.date(t.joinDate)}"></div>
                         </div>
+                    </div>
+                    <div class="small text-muted mt-2">
+                        <i class="bi bi-calendar-event"></i> Rent due: <span th:text="${@dueDates.dueDayLabel(t)}"></span>
                     </div>
 
                     <div class="d-flex gap-2 mt-3">
@@ -167,6 +170,7 @@
                     <div class="col-12 col-md-6">
                         <label class="form-label">Join date</label>
                         <input type="date" class="form-control" th:field="*{joinDate}">
+                        <div class="small text-primary mt-1" id="firstDue"></div>
                     </div>
                     <div class="col-6">
                         <label class="form-label">Rent</label>
@@ -184,9 +188,13 @@
                         <input type="number" step="0.01" class="form-control" th:field="*{depositAmount}">
                     </div>
                     <div class="col-6">
-                        <label class="form-label">Rent due day (1-28)</label>
-                        <input type="number" min="1" max="28" class="form-control" th:field="*{rentDueDay}"
-                               placeholder="join day">
+                        <label class="form-label">First month rent</label>
+                        <select class="form-select" th:field="*{firstMonthPolicy}">
+                            <option th:value="''"
+                                    th:text="${'PG default (' + (pgRule.firstMonthPolicy == 'PRORATED' ? 'prorated' : 'full month') + ')'}"></option>
+                            <option th:value="'FULL'">Full month</option>
+                            <option th:value="'PRORATED'">Prorated by days</option>
+                        </select>
                     </div>
                     <div class="col-12 col-md-6">
                         <label class="form-label">ID proof number</label>
@@ -199,6 +207,9 @@
                     <div class="col-12 col-md-6">
                         <label class="form-label">Guardian phone</label>
                         <input class="form-control" th:field="*{guardianPhone}" inputmode="tel">
+                    </div>
+                    <div class="col-12 small text-muted">
+                        Rent is due on the day of the month the tenant joins, starting the month after joining.
                     </div>
                 </div>
             </div>
@@ -220,6 +231,22 @@
     }
     type.addEventListener('change', toggle);
     toggle();
+
+    // shows when the first rent will be due, for the chosen joining date
+    const joinInput = document.getElementById('joinDate');
+    const firstDue = document.getElementById('firstDue');
+    function showFirstDue() {
+        firstDue.textContent = '';
+        if (!joinInput.value) { return; }
+        const p = joinInput.value.split('-');
+        const y = parseInt(p[0], 10), m = parseInt(p[1], 10) - 1, day = parseInt(p[2], 10);
+        const daysInNextMonth = new Date(y, m + 2, 0).getDate();
+        const due = new Date(y, m + 1, Math.min(day, daysInNextMonth));
+        firstDue.textContent = 'First rent is due on ' +
+            due.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+    joinInput.addEventListener('input', showFirstDue);
+    showFirstDue();
 </script>
 <script th:if="${openAddTenant}">
     window.addEventListener('load', function () {

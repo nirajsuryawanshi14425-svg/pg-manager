@@ -14,16 +14,48 @@
 
 <th:block th:fragment="menu(active)">
   <header class="app-topbar">
-    <div class="container d-flex align-items-center gap-3">
-      <a href="/" class="brand">
-        <i class="bi bi-building"></i><span th:text="${@app.name}">PG</span>
-      </a>
+    <div class="container d-flex align-items-center gap-3" th:with="currentPg=${@pgService.current()}">
+
+      <div class="dropdown">
+        <button type="button" class="brand btn btn-link border-0 p-0 dropdown-toggle"
+                data-bs-toggle="dropdown" aria-expanded="false">
+          <i class="bi bi-building"></i><span th:text="${currentPg.name}">PG</span>
+        </button>
+        <ul class="dropdown-menu">
+          <li>
+            <h6 class="dropdown-header"
+                th:text="${@access.userName() + ' (' + @access.roleLabel() + ')'}"></h6>
+          </li>
+          <li th:each="p : ${@pgService.all()}">
+            <form th:action="@{/pgs/switch}" method="post" class="m-0">
+              <input type="hidden" name="pgId" th:value="${p.id}">
+              <button class="dropdown-item d-flex justify-content-between align-items-center gap-3"
+                      th:classappend="${p.id == currentPg.id} ? 'active'">
+                <span th:text="${p.name}"></span>
+                <i class="bi bi-check2" th:if="${p.id == currentPg.id}"></i>
+              </button>
+            </form>
+          </li>
+          <li><hr class="dropdown-divider"></li>
+          <li th:if="${@access.has('MANAGE_USERS')}">
+            <a class="dropdown-item" href="/users"><i class="bi bi-people"></i> Users and roles</a>
+          </li>
+          <li th:if="${@access.has('VIEW_ACTIVITY')}">
+            <a class="dropdown-item" href="/activity"><i class="bi bi-clock-history"></i> Activity log</a>
+          </li>
+          <li th:if="${@access.has('MANAGE_RENT_SETTINGS')}">
+            <a class="dropdown-item" href="/settings/rent"><i class="bi bi-calendar-check"></i> Rent settings</a>
+          </li>
+          <li><a class="dropdown-item" href="/pgs"><i class="bi bi-gear"></i> Manage PGs</a></li>
+        </ul>
+      </div>
+
       <nav class="topbar-links d-flex gap-1 ms-2">
-        <a href="/" th:classappend="${active == 'home'} ? 'active'"><i class="bi bi-grid"></i> Home</a>
-        <a href="/rooms" th:classappend="${active == 'rooms'} ? 'active'"><i class="bi bi-door-open"></i> Rooms</a>
-        <a href="/tenants" th:classappend="${active == 'tenants'} ? 'active'"><i class="bi bi-people"></i> Tenants</a>
-        <a href="/rent" th:classappend="${active == 'rent'} ? 'active'"><i class="bi bi-cash-coin"></i> Rent</a>
-        <a href="/backup" th:classappend="${active == 'backup'} ? 'active'"><i class="bi bi-cloud-arrow-down"></i> Backup</a>
+        <a href="/" th:if="${@access.has('VIEW_RENT')}" th:classappend="${active == 'home'} ? 'active'"><i class="bi bi-grid"></i> Home</a>
+        <a href="/rooms" th:if="${@access.has('VIEW_ROOMS')}" th:classappend="${active == 'rooms'} ? 'active'"><i class="bi bi-door-open"></i> Rooms</a>
+        <a href="/tenants" th:if="${@access.has('VIEW_TENANTS')}" th:classappend="${active == 'tenants'} ? 'active'"><i class="bi bi-people"></i> Tenants</a>
+        <a href="/rent" th:if="${@access.has('VIEW_RENT')}" th:classappend="${active == 'rent'} ? 'active'"><i class="bi bi-cash-coin"></i> Rent</a>
+        <a href="/backup" th:if="${@access.has('MANAGE_BACKUP')}" th:classappend="${active == 'backup'} ? 'active'"><i class="bi bi-cloud-arrow-down"></i> Backup</a>
       </nav>
       <form th:action="@{/logout}" method="post" class="ms-auto m-0">
         <button class="btn btn-sm btn-outline-light">
@@ -34,11 +66,12 @@
   </header>
 
   <nav class="bottom-nav">
-    <a href="/" th:classappend="${active == 'home'} ? 'active'"><i class="bi bi-grid"></i>Home</a>
-    <a href="/rooms" th:classappend="${active == 'rooms'} ? 'active'"><i class="bi bi-door-open"></i>Rooms</a>
-    <a href="/tenants" th:classappend="${active == 'tenants'} ? 'active'"><i class="bi bi-people"></i>Tenants</a>
-    <a href="/rent" th:classappend="${active == 'rent'} ? 'active'"><i class="bi bi-cash-coin"></i>Rent</a>
-    <a href="/backup" th:classappend="${active == 'backup'} ? 'active'"><i class="bi bi-cloud-arrow-down"></i>Backup</a>
+    <a href="/" th:if="${@access.has('VIEW_RENT')}" th:classappend="${active == 'home'} ? 'active'"><i class="bi bi-grid"></i>Home</a>
+    <a href="/rooms" th:if="${@access.has('VIEW_ROOMS')}" th:classappend="${active == 'rooms'} ? 'active'"><i class="bi bi-door-open"></i>Rooms</a>
+    <a href="/tenants" th:if="${@access.has('VIEW_TENANTS')}" th:classappend="${active == 'tenants'} ? 'active'"><i class="bi bi-people"></i>Tenants</a>
+    <a href="/rent" th:if="${@access.has('VIEW_RENT')}" th:classappend="${active == 'rent'} ? 'active'"><i class="bi bi-cash-coin"></i>Rent</a>
+    <a href="/backup" th:if="${@access.has('MANAGE_BACKUP')}" th:classappend="${active == 'backup'} ? 'active'"><i class="bi bi-cloud-arrow-down"></i>Backup</a>
+    <a href="/users" th:if="${@access.has('MANAGE_USERS')}" th:classappend="${active == 'users'} ? 'active'"><i class="bi bi-person-gear"></i>Users</a>
   </nav>
 </th:block>
 
@@ -62,6 +95,7 @@
 </div>
 
 <th:block th:fragment="scripts">
+  <div id="denied-rules" hidden th:text="${@access.deniedRulesJson()}"></div>
   <script th:src="@{/webjars/bootstrap/5.3.3/js/bootstrap.bundle.min.js}"></script>
   <script th:src="@{/js/app.js}"></script>
 </th:block>

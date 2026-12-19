@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Not allowed')}"></head>
+<body>
+<th:block th:replace="~{fragments :: menu('')}"></th:block>
+
+<main class="container app-main">
+    <div class="app-card empty-state mx-auto" style="max-width: 520px;">
+        <i class="bi bi-shield-lock"></i>
+        <div class="h5">You do not have permission for that</div>
+        <p class="small mb-3">
+            Your role does not allow it in this PG, or the page was open for too long.
+            Reload the page and try again, or ask the Main Owner.
+        </p>
+        <a href="/" class="btn btn-primary">Go to the start page</a>
+    </div>
+</main>
+
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>

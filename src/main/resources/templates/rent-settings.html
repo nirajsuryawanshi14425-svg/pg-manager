@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Rent settings')}"></head>
+<body>
+<th:block th:replace="~{fragments :: menu('settings')}"></th:block>
+<div th:replace="~{fragments :: alerts}"></div>
+
+<main class="container app-main">
+
+    <h1 class="page-title mb-1">Rent settings</h1>
+    <div class="small text-muted mb-3">
+        <i class="bi bi-building"></i> These settings apply to <b th:text="${pg.name}"></b> only.
+    </div>
+
+    <div class="row g-3">
+
+        <div class="col-12 col-lg-6">
+            <div class="app-card mb-3">
+                <div class="section-title">When rent is due</div>
+                <p class="small mb-2">
+                    There is one rule for every tenant: <b>rent is due on the day of the month they joined,
+                    starting the month after they join.</b>
+                </p>
+                <ul class="small ps-3 mb-0">
+                    <li>Joined 4 December: first rent due 4 January, then 4 February, 4 March, ...</li>
+                    <li>Joined 31 January: first rent due 28 February (29 in a leap year), then 31 March,
+                        30 April, ...</li>
+                    <li>The joining day is never changed by a short month.</li>
+                    <li>Rent is overdue only after its due date has passed.</li>
+                </ul>
+            </div>
+
+            <div class="app-card">
+                <div class="section-title">First month rent</div>
+                <form th:action="@{/settings/rent}" method="post" class="row g-3">
+                    <div class="col-12">
+                        <label class="form-label">The default for a new tenant's first month</label>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="firstMonthPolicy" id="policyFull"
+                                   value="FULL" th:checked="${rule.firstMonthPolicy == 'FULL'}">
+                            <label class="form-check-label" for="policyFull">
+                                Full month <span class="text-muted small">(the whole rent, whatever the joining day)</span>
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="firstMonthPolicy" id="policyProrated"
+                                   value="PRORATED" th:checked="${rule.firstMonthPolicy == 'PRORATED'}">
+                            <label class="form-check-label" for="policyProrated">
+                                Prorated <span class="text-muted small">(rent &times; days from the joining day to the
+                                end of that month &divide; days in the month)</span>
+                            </label>
+                        </div>
+                        <div class="small text-muted mt-2">
+                            This only decides the <b>amount</b> of the first month. It never changes the due date.
+                            You can choose differently for one tenant when you add them. A change applies to tenants
+                            added from now on, not to tenants already added.
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <button class="btn btn-primary w-100">Save</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-6">
+            <div class="app-card">
+                <div class="section-title">Try a joining date</div>
+                <input type="date" id="tryJoin" class="form-control mb-2" style="max-width: 12rem;">
+                <ul class="list-group list-group-flush small mb-0" id="tryList"></ul>
+                <div class="small text-muted mt-2">
+                    Pick a date such as 31 January or 29 February to see the due dates, month by month.
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+<script>
+    var tryJoin = document.getElementById('tryJoin');
+    var tryList = document.getElementById('tryList');
+
+    // the given day inside a month, or the last day of a shorter month
+    function dueDate(year, monthIndex, day) {
+        var daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+        return new Date(year, monthIndex, Math.min(day, daysInMonth));
+    }
+
+    function show(date) {
+        return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
+    function render() {
+        tryList.innerHTML = '';
+        if (!tryJoin.value) { return; }
+        var parts = tryJoin.value.split('-');
+        var year = parseInt(parts[0], 10), month = parseInt(parts[1], 10) - 1, day = parseInt(parts[2], 10);
+
+        for (var i = 0; i < 14; i++) {
+            // the rent of month (month + i) is due on the joining day of the following month
+            var rentMonth = new Date(year, month + i, 1);
+            var due = dueDate(year, month + i + 1, day);
+
+            var item = document.createElement('li');
+            item.className = 'list-group-item d-flex justify-content-between px-0';
+            var left = document.createElement('span');
+            left.textContent = 'Rent for ' + rentMonth.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+            var right = document.createElement('b');
+            right.textContent = 'due ' + show(due);
+            item.appendChild(left);
+            item.appendChild(right);
+            tryList.appendChild(item);
+        }
+    }
+
+    tryJoin.addEventListener('input', render);
+</script>
+</body>
+</html>

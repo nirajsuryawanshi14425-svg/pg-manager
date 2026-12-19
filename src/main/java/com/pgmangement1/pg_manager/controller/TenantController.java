@@ -2,13 +2,19 @@ package com.pgmangement1.pg_manager.controller;
 
 import com.pgmangement1.pg_manager.dto.DueView;
 import com.pgmangement1.pg_manager.entity.Tenant;
+import com.pgmangement1.pg_manager.service.RentRuleService;
 import com.pgmangement1.pg_manager.service.RentService;
 import com.pgmangement1.pg_manager.service.RoomService;
 import com.pgmangement1.pg_manager.service.TenantService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
@@ -21,11 +27,16 @@ public class TenantController {
     private final TenantService tenantService;
     private final RoomService roomService;
     private final RentService rentService;
+    private final RentRuleService rentRuleService;
 
-    public TenantController(TenantService tenantService, RoomService roomService, RentService rentService) {
+    public TenantController(TenantService tenantService,
+                            RoomService roomService,
+                            RentService rentService,
+                            RentRuleService rentRuleService) {
         this.tenantService = tenantService;
         this.roomService = roomService;
         this.rentService = rentService;
+        this.rentRuleService = rentRuleService;
     }
 
     @GetMapping
@@ -65,6 +76,7 @@ public class TenantController {
                 return "redirect:/tenants";
             }
             model.addAttribute("tenant", tenant);
+            model.addAttribute("roomViews", roomService.getRoomViews());
             return "tenant-edit";
         } catch (IllegalArgumentException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
@@ -80,14 +92,25 @@ public class TenantController {
                        @RequestParam(required = false) String guardianPhone,
                        @RequestParam(required = false) String idProofNumber,
                        @RequestParam BigDecimal monthlyRent,
-                       @RequestParam Integer rentDueDay,
                        @RequestParam(required = false) BigDecimal depositAmount,
                        @RequestParam(defaultValue = "false") boolean applyToUnpaid,
                        RedirectAttributes redirectAttributes) {
         try {
             tenantService.updateTenant(id, name, phone, guardianName, guardianPhone, idProofNumber,
-                    monthlyRent, rentDueDay, depositAmount, applyToUnpaid);
+                    monthlyRent, depositAmount, applyToUnpaid);
             redirectAttributes.addFlashAttribute("success", "Tenant updated");
+            return "redirect:/tenants/" + id;
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+            return "redirect:/tenants/" + id + "/edit";
+        }
+    }
+
+    @PostMapping("/{id}/transfer")
+    public String transfer(@PathVariable Long id, @RequestParam Long roomId, RedirectAttributes redirectAttributes) {
+        try {
+            tenantService.transferTenant(id, roomId);
+            redirectAttributes.addFlashAttribute("success", "The tenant was moved to the new room");
             return "redirect:/tenants/" + id;
         } catch (IllegalArgumentException | IllegalStateException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
@@ -104,7 +127,8 @@ public class TenantController {
                 return "redirect:/tenants";
             }
 
-            rentService.generateDues();
+            // all rent up to this month is created first, even if it is not due yet, so nothing owed is missed
+            rentService.generateAllDue();
             BigDecimal pendingTotal = rentService.getPendingViews().stream()
                     .filter(v -> v.getDue().getTenant().getId().equals(id))
                     .map(DueView::getPending)
@@ -131,6 +155,7 @@ public class TenantController {
                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate refundDate,
                           RedirectAttributes redirectAttributes) {
         try {
+            rentService.generateAllDue();
             BigDecimal refund = tenantService.moveOut(id, leaveDate, deduction, deductionReason, refundDate);
             redirectAttributes.addFlashAttribute("success", "Tenant moved out. Deposit refund: Rs " + refund);
             return "redirect:/tenants";
@@ -144,5 +169,6 @@ public class TenantController {
         model.addAttribute("tenants", tenantService.getCurrentTenants());
         model.addAttribute("pastTenants", tenantService.getPastTenants());
         model.addAttribute("roomViews", roomService.getRoomViews());
+        model.addAttribute("pgRule", rentRuleService.currentRule());
     }
 }

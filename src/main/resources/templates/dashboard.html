@@ -24,6 +24,9 @@
     }
     .list-row:last-child { border-bottom: 0; padding-bottom: 0; }
     .list-row:first-child { padding-top: 0; }
+    .overdue-item { padding: 0.8rem 0; border-bottom: 1px solid var(--bs-border-color); }
+    .overdue-item:last-child { border-bottom: 0; padding-bottom: 0; }
+    .overdue-item:first-child { padding-top: 0; }
 </style>
 
 <main class="container app-main">
@@ -85,7 +88,7 @@
         </div>
     </div>
 
-    <!-- money -->
+    <!-- money now -->
     <div class="row g-2 mb-3">
         <div class="col-4">
             <div class="stat">
@@ -110,50 +113,108 @@
         </div>
     </div>
 
-    <!-- this month's progress -->
+    <!-- rent due in the chosen month -->
     <div class="app-card mb-3">
-        <div class="d-flex justify-content-between align-items-center mb-2">
-            <div class="fw-semibold" th:text="'Rent for ' + ${@fmt.monthLong(today)}"></div>
-            <div class="small text-muted" th:text="${d.progressPercent} + '% collected'"></div>
+        <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+            <div class="fw-semibold" th:text="'Rent due in ' + ${@fmt.monthLong(d.selectedMonth)}"></div>
+            <form th:action="@{/}" method="get" class="d-flex align-items-center gap-1 m-0">
+                <a class="btn btn-outline-secondary btn-sm" th:href="@{/(month=${d.prevMonthValue})}"
+                   title="Previous month"><i class="bi bi-chevron-left"></i></a>
+                <input type="month" name="month" class="form-control form-control-sm" style="width: 9.5rem;"
+                       th:value="${d.monthValue}" onchange="this.form.submit()">
+                <a class="btn btn-outline-secondary btn-sm" th:href="@{/(month=${d.nextMonthValue})}"
+                   title="Next month"><i class="bi bi-chevron-right"></i></a>
+            </form>
         </div>
-        <div class="progress" style="height: 10px;">
+
+        <div class="progress mb-2" style="height: 10px;">
             <div class="progress-bar bg-success" role="progressbar"
-                 th:style="'width:' + ${d.progressPercent} + '%'"></div>
+                 th:style="'width:' + ${d.monthPercent} + '%'"></div>
         </div>
-        <div class="d-flex justify-content-between small mt-2">
-            <span class="text-muted">Collected
-                <b class="text-body" th:text="${@fmt.money(d.paidForThisMonth)}"></b></span>
-            <span class="text-muted">Expected
-                <b class="text-body" th:text="${@fmt.money(d.expectedThisMonth)}"></b></span>
+
+        <div class="row g-2 text-center">
+            <div class="col-3">
+                <div class="small text-muted">Total due</div>
+                <div class="fw-semibold" th:text="${@fmt.money(d.monthDue)}"></div>
+            </div>
+            <div class="col-3">
+                <div class="small text-muted">Collected</div>
+                <div class="fw-semibold text-success" th:text="${@fmt.money(d.monthCollected)}"></div>
+            </div>
+            <div class="col-3">
+                <div class="small text-muted">Remaining</div>
+                <div class="fw-semibold text-danger" th:text="${@fmt.money(d.monthRemaining)}"></div>
+            </div>
+            <div class="col-3">
+                <div class="small text-muted">Paid</div>
+                <div class="fw-semibold" th:text="${d.monthPercent} + '%'"></div>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-between small text-muted mt-2">
+            <span th:if="${d.forecast}">
+                <i class="bi bi-info-circle"></i> Includes rent that is not created yet, worked out from joining dates.
+            </span>
+            <span th:if="${!d.forecast}"></span>
+            <a th:if="${!d.currentMonthSelected}" href="/" class="text-decoration-none">Back to this month</a>
         </div>
     </div>
 
-    <!-- overdue -->
+    <!-- overdue, one block per tenant -->
     <div class="app-card mb-3">
         <div class="d-flex justify-content-between align-items-center mb-2">
             <div class="section-title mb-0">
                 <i class="bi bi-exclamation-circle text-danger"></i> Overdue rent
             </div>
-            <a th:if="${d.overdueCount gt 5}" href="/rent" class="small"
-               th:text="'View all ' + ${d.overdueCount}"></a>
+            <a th:if="${d.overdueGroupCount gt 5}" href="/rent" class="small"
+               th:text="'View all ' + ${d.overdueGroupCount}"></a>
         </div>
 
-        <div th:if="${#lists.isEmpty(d.overdueList)}" class="text-muted small py-2">
+        <div th:if="${#lists.isEmpty(d.overdueGroups)}" class="text-muted small py-2">
             <i class="bi bi-check-circle text-success"></i> No overdue rent.
         </div>
 
-        <div class="list-row" th:each="v : ${d.overdueList}">
-            <div class="flex-grow-1">
-                <div class="fw-semibold" th:text="${v.due.tenant.name}"></div>
-                <div class="small text-muted"
-                     th:text="'Room ' + ${v.due.tenant.room.roomNumber} + ' | ' + ${@fmt.month(v.due.rentMonth)}"></div>
+        <div class="overdue-item" th:each="g : ${d.overdueGroups}">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="fw-semibold" th:text="${g.tenantName}"></div>
+                    <div class="small text-muted" th:text="'Room ' + ${g.roomNumber} + ' | ' + ${g.phone}"></div>
+                </div>
+                <div class="text-end">
+                    <div class="fw-bold text-danger" th:text="${@fmt.money(g.totalOutstanding)}"></div>
+                    <div class="small text-muted">total overdue</div>
+                </div>
             </div>
-            <div class="text-end">
-                <div class="fw-bold text-danger" th:text="${@fmt.money(v.pending)}"></div>
-                <div class="small text-danger" th:text="${@fmt.dueIn(v.due.dueDate)}"></div>
+
+            <div class="small text-muted mt-1">
+                Pending months: <b class="text-body" th:text="${g.monthCount}"></b>
+                &middot; Oldest unpaid rent: <b class="text-body" th:text="${@fmt.monthLong(g.oldestMonth)}"></b>
             </div>
-            <a th:if="${v.whatsappLink != null}" th:href="${v.whatsappLink}" target="_blank"
-               class="btn btn-outline-success btn-sm" title="WhatsApp reminder"><i class="bi bi-whatsapp"></i></a>
+
+            <div class="d-flex gap-2 mt-2">
+                <button type="button" class="btn btn-outline-primary btn-sm flex-fill"
+                        data-bs-toggle="collapse" th:data-bs-target="${'#od' + g.tenantId}">
+                    <i class="bi bi-list-ul"></i> View details
+                </button>
+                <a th:if="${g.whatsappLink != null}" th:href="${g.whatsappLink}" target="_blank"
+                   class="btn btn-outline-success btn-sm flex-fill">
+                    <i class="bi bi-whatsapp"></i> WhatsApp reminder
+                </a>
+            </div>
+
+            <div class="collapse mt-2" th:id="${'od' + g.tenantId}">
+                <div class="list-row" th:each="m : ${g.months}">
+                    <div class="flex-grow-1">
+                        <div class="fw-semibold" th:text="${@fmt.monthLong(m.due.rentMonth)}"></div>
+                        <div class="small text-danger" th:text="${@fmt.dueIn(m.due.dueDate)}"></div>
+                    </div>
+                    <div class="text-end">
+                        <div class="fw-bold" th:text="${@fmt.money(m.pending)}"></div>
+                        <div class="small text-muted" th:if="${m.paid.signum() gt 0}"
+                             th:text="'paid ' + ${@fmt.money(m.paid)} + ' of ' + ${@fmt.money(m.due.amountDue)}"></div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 

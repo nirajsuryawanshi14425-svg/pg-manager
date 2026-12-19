@@ -22,20 +22,24 @@ public class ProfileService {
     private final RentDueRepository rentDueRepository;
     private final PaymentRepository paymentRepository;
     private final RentService rentService;
+    private final PgService pgService;
 
     public ProfileService(TenantRepository tenantRepository,
                           RentDueRepository rentDueRepository,
                           PaymentRepository paymentRepository,
-                          RentService rentService) {
+                          RentService rentService,
+                          PgService pgService) {
         this.tenantRepository = tenantRepository;
         this.rentDueRepository = rentDueRepository;
         this.paymentRepository = paymentRepository;
         this.rentService = rentService;
+        this.pgService = pgService;
     }
 
     public TenantProfile build(Long id) {
         Tenant tenant = tenantRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Tenant not found"));
+        pgService.check(tenant.getRoom().getPg());
 
         if (tenant.getLeaveDate() == null) {
             rentService.generateDues();

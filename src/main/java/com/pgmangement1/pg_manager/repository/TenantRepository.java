@@ -7,12 +7,18 @@ import java.util.List;
 
 public interface TenantRepository extends JpaRepository<Tenant, Long> {
 
+    /** All current tenants of every PG (used for rent generation and duplicate checks). */
     List<Tenant> findByLeaveDateIsNull();
 
-    List<Tenant> findByLeaveDateIsNotNullOrderByLeaveDateDesc();
+    List<Tenant> findByRoomPgIdAndLeaveDateIsNull(Long pgId);
+
+    List<Tenant> findByRoomPgIdAndLeaveDateIsNotNullOrderByLeaveDateDesc(Long pgId);
+
+    List<Tenant> findByRoomPgId(Long pgId);
 
     List<Tenant> findByRoomIdAndLeaveDateIsNull(Long roomId);
 
     long countByRoomIdAndLeaveDateIsNull(Long roomId);
 
+    long countByRoomPgIdAndLeaveDateIsNull(Long pgId);
 }

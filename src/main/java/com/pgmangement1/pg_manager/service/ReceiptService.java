@@ -1,5 +1,6 @@
 package com.pgmangement1.pg_manager.service;
 
+import com.pgmangement1.pg_manager.config.Phones;
 import com.pgmangement1.pg_manager.dto.ReceiptView;
 import com.pgmangement1.pg_manager.entity.Payment;
 import com.pgmangement1.pg_manager.entity.RentDue;
@@ -19,12 +20,11 @@ import java.util.Locale;
 public class ReceiptService {
 
     private final PaymentRepository paymentRepository;
-    private final String pgName;
+    private final PgService pgService;
 
-    public ReceiptService(PaymentRepository paymentRepository,
-                          @Value("${app.pg-name:My PG}") String pgName) {
+    public ReceiptService(PaymentRepository paymentRepository, PgService pgService) {
         this.paymentRepository = paymentRepository;
-        this.pgName = pgName;
+        this.pgService = pgService;
     }
 
     @Transactional(readOnly = true)
@@ -32,6 +32,7 @@ public class ReceiptService {
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new IllegalArgumentException("Receipt not found"));
         RentDue due = payment.getRentDue();
+        pgService.check(due.getTenant().getRoom().getPg());
 
         BigDecimal paidUpTo = paymentRepository.sumUpToPayment(due.getId(), paymentId);
         if (paidUpTo == null) {
@@ -47,15 +48,15 @@ public class ReceiptService {
     }
 
     private String buildWhatsappLink(Payment payment, RentDue due, String receiptNo, BigDecimal balance) {
-        String number = cleanPhone(due.getTenant().getPhone());
-        if (number == null) {
+        String base = Phones.whatsapp(due.getTenant().getPhone());
+        if (base == null) {
             return null;
         }
 
         String month = due.getRentMonth().format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH));
         String date = payment.getPaidDate().format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH));
 
-        String message = "Receipt " + receiptNo + " - " + pgName + "\n"
+        String message = "Receipt " + receiptNo + " - " + pgService.current().getName() + "\n"
                 + "Received Rs " + plain(payment.getAmount()) + " from " + due.getTenant().getName()
                 + " (Room " + due.getTenant().getRoom().getRoomNumber() + ")\n"
                 + "For: " + month + " rent, paid on " + date + " by " + payment.getPaymentMode() + "\n"
@@ -63,29 +64,10 @@ public class ReceiptService {
                 + "Thank you.";
 
         String encoded = URLEncoder.encode(message, StandardCharsets.UTF_8).replace("+", "%20");
-        return "https://wa.me/" + number + "?text=" + encoded;
+        return base + "?text=" + encoded;
     }
 
     private String plain(BigDecimal value) {
         return value.stripTrailingZeros().toPlainString();
     }
-
-    private String cleanPhone(String phone) {
-        if (phone == null) {
-            return null;
-        }
-        String digits = phone.replaceAll("\\D", "");
-
-        if (digits.length() == 11 && digits.startsWith("0")) {
-            digits = digits.substring(1);
-        }
-        if (digits.length() == 10) {
-            digits = "91" + digits;
-        }
-        if (digits.length() < 11 || digits.length() > 15) {
-            return null;
-        }
-        return digits;
-    }
 }
-

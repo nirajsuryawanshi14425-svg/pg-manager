@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Activity log')}"></head>
+<body>
+<th:block th:replace="~{fragments :: menu('activity')}"></th:block>
+<div th:replace="~{fragments :: alerts}"></div>
+
+<style>
+    .values {
+        white-space: pre-wrap; font-size: 0.8rem; background: #f8f9fc;
+        border: 1px solid var(--bs-border-color); border-radius: 0.6rem; padding: 0.5rem 0.65rem; margin: 0;
+    }
+</style>
+
+<main class="container app-main">
+
+    <h1 class="page-title mb-1">Activity log</h1>
+    <div class="small text-muted mb-3">
+        Who did what, and when. Entries are added automatically and cannot be changed or deleted.
+    </div>
+
+    <!-- filters -->
+    <form th:action="@{/activity}" method="get" class="app-card mb-3">
+        <div class="row g-2">
+            <div class="col-12 col-md-4">
+                <label class="form-label">PG</label>
+                <select name="pg" class="form-select">
+                    <option value="all" th:selected="${selPg == 'all'}">All PGs I can view</option>
+                    <option th:each="p : ${allowedPgs}" th:value="${p.id}" th:text="${p.name}"
+                            th:selected="${selPg == #strings.toString(p.id)}"></option>
+                </select>
+            </div>
+            <div class="col-6 col-md-4">
+                <label class="form-label">From date</label>
+                <input type="date" name="from" class="form-control" th:value="${selFrom}">
+            </div>
+            <div class="col-6 col-md-4">
+                <label class="form-label">To date</label>
+                <input type="date" name="to" class="form-control" th:value="${selTo}">
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label">Person</label>
+                <select name="user" class="form-select">
+                    <option value="">Everyone</option>
+                    <option value="SYSTEM" th:selected="${selUser == 'SYSTEM'}">System (automatic)</option>
+                    <option th:each="u : ${people}" th:value="${u[0]}" th:text="${u[1]}"
+                            th:selected="${selUser == #strings.toString(u[0])}"></option>
+                </select>
+            </div>
+            <div class="col-6 col-md-4">
+                <label class="form-label">Activity</label>
+                <select name="action" class="form-select">
+                    <option value="">All activities</option>
+                    <option th:each="a : ${actions}" th:value="${a.code}" th:text="${a.label}"
+                            th:selected="${selAction == a.code}"></option>
+                </select>
+            </div>
+            <div class="col-6 col-md-4">
+                <label class="form-label">Module</label>
+                <select name="module" class="form-select">
+                    <option value="">All modules</option>
+                    <option th:each="m : ${modules}" th:value="${m}" th:text="${m}"
+                            th:selected="${selModule == m}"></option>
+                </select>
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label">Order</label>
+                <select name="order" class="form-select">
+                    <option value="newest" th:selected="${selOrder == 'newest'}">Newest first</option>
+                    <option value="oldest" th:selected="${selOrder == 'oldest'}">Oldest first</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-4 d-flex align-items-end">
+                <button class="btn btn-primary w-100"><i class="bi bi-funnel"></i> Filter</button>
+            </div>
+            <div class="col-6 col-md-4 d-flex align-items-end">
+                <a href="/activity" class="btn btn-outline-secondary w-100">Reset</a>
+            </div>
+        </div>
+    </form>
+
+    <div class="small text-muted mb-2" th:text="${total} + ' entr' + (${total == 1} ? 'y' : 'ies')"></div>
+
+    <div th:if="${#lists.isEmpty(rows)}" class="app-card empty-state">
+        <i class="bi bi-clock-history"></i>
+        <div class="fw-semibold mb-1">Nothing here</div>
+        <div class="small">No activity matches these filters.</div>
+    </div>
+
+    <div class="app-card mb-2" th:each="r : ${rows}">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+            <div class="flex-grow-1">
+                <div class="fw-semibold"
+                     th:text="${actionLabels.get(r.actionType) != null ? actionLabels.get(r.actionType) : r.actionType}"></div>
+                <div class="small" th:text="${r.description}"></div>
+                <div class="small text-muted mt-1">
+                    <i class="bi bi-person"></i> <span th:text="${r.userName}"></span>
+                    <span th:if="${r.pgName != null}"> &middot; <i class="bi bi-building"></i>
+                        <span th:text="${r.pgName}"></span></span>
+                </div>
+            </div>
+            <div class="text-end small text-muted text-nowrap"
+                 th:text="${#temporals.format(r.createdAt, 'dd MMM yyyy HH:mm:ss')}"></div>
+        </div>
+
+        <div class="mt-2">
+            <a class="small text-decoration-none" data-bs-toggle="collapse" href="#"
+               th:data-bs-target="${'#d' + r.id}" role="button">
+                <i class="bi bi-chevron-down"></i> Details
+            </a>
+        </div>
+
+        <div class="collapse mt-2" th:id="${'d' + r.id}">
+            <div class="row g-2 small mb-2">
+                <div class="col-6 col-md-3"><span class="text-muted">Activity ID</span><br><b th:text="${r.id}"></b></div>
+                <div class="col-6 col-md-3"><span class="text-muted">Module</span><br><b th:text="${r.moduleName}"></b></div>
+                <div class="col-6 col-md-3"><span class="text-muted">PG</span><br>
+                    <b th:text="${r.pgName != null ? r.pgName + ' (#' + r.pgId + ')' : '-'}"></b></div>
+                <div class="col-6 col-md-3"><span class="text-muted">Person</span><br>
+                    <b th:text="${r.userId != null ? r.userName + ' (#' + r.userId + ')' : 'System'}"></b></div>
+                <div class="col-6 col-md-3"><span class="text-muted">Affected record</span><br>
+                    <b th:text="${r.recordId != null ? '#' + r.recordId : '-'}"></b></div>
+                <div class="col-12 col-md-9" th:if="${r.reason != null}">
+                    <span class="text-muted">Reason</span><br><b th:text="${r.reason}"></b></div>
+            </div>
+            <div class="row g-2" th:if="${r.oldValues != null or r.newValues != null}">
+                <div class="col-12 col-md-6">
+                    <div class="small text-muted mb-1">Before</div>
+                    <pre class="values" th:text="${r.oldValues != null ? r.oldValues : '-'}"></pre>
+                </div>
+                <div class="col-12 col-md-6">
+                    <div class="small text-muted mb-1">After</div>
+                    <pre class="values" th:text="${r.newValues != null ? r.newValues : '-'}"></pre>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- pages -->
+    <div class="d-flex justify-content-between align-items-center mt-3" th:if="${pages > 1}">
+        <a class="btn btn-outline-primary btn-sm" th:if="${prevHref != null}" th:href="${prevHref}">
+            <i class="bi bi-arrow-left"></i> Newer / previous
+        </a>
+        <span th:if="${prevHref == null}"></span>
+        <span class="small text-muted" th:text="'Page ' + ${page + 1} + ' of ' + ${pages}"></span>
+        <a class="btn btn-outline-primary btn-sm" th:if="${nextHref != null}" th:href="${nextHref}">
+            Next <i class="bi bi-arrow-right"></i>
+        </a>
+        <span th:if="${nextHref == null}"></span>
+    </div>
+</main>
+
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>

@@ -61,26 +61,29 @@ public class ExportService {
     private final TenantRepository tenantRepository;
     private final RentDueRepository rentDueRepository;
     private final PaymentRepository paymentRepository;
+    private final PgService pgService;
 
     public ExportService(TenantRepository tenantRepository,
                          RentDueRepository rentDueRepository,
-                         PaymentRepository paymentRepository) {
+                         PaymentRepository paymentRepository,
+                         PgService pgService) {
         this.tenantRepository = tenantRepository;
         this.rentDueRepository = rentDueRepository;
         this.paymentRepository = paymentRepository;
+        this.pgService = pgService;
     }
 
     // ---------- the four exports ----------
 
     public ExportFile tenants() {
         Snapshot s = load();
-        return build("pg-tenants-" + LocalDate.now() + ".xlsx",
+        return build(prefix() + "-tenants-" + LocalDate.now() + ".xlsx",
                 (wb, st) -> writeTenants(wb, st, s, s.tenants()));
     }
 
     public ExportFile everything() {
         Snapshot s = load();
-        return build("pg-all-data-" + LocalDate.now() + ".xlsx", (wb, st) -> {
+        return build(prefix() + "-all-data-" + LocalDate.now() + ".xlsx", (wb, st) -> {
             writeTenants(wb, st, s, s.tenants());
             writeRent(wb, st, s, s.dues());
             writePayments(wb, st, s.payments());
@@ -114,7 +117,7 @@ public class ExportService {
                 .filter(p -> ids.contains(p.getRentDue().getId()))
                 .toList();
 
-        return build("pg-rent-" + label + "-" + LocalDate.now() + ".xlsx", (wb, st) -> {
+        return build(prefix() + "-rent-" + label + "-" + LocalDate.now() + ".xlsx", (wb, st) -> {
             writeRent(wb, st, s, rows);
             writePayments(wb, st, payments);
         });
@@ -122,10 +125,11 @@ public class ExportService {
 
     public ExportFile tenant(Long id) {
         Snapshot s = load();
+        // the snapshot only holds the selected PG, so a tenant of another PG is simply "not found"
         Tenant tenant = s.tenants().stream()
                 .filter(t -> id.equals(t.getId()))
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Tenant not found"));
+                .orElseThrow(() -> new IllegalArgumentException("Tenant not found in this PG"));
         List<RentDue> dues = s.dues().stream()
                 .filter(d -> id.equals(d.getTenant().getId()))
                 .toList();
@@ -134,9 +138,8 @@ public class ExportService {
                 .toList();
         Summary summary = summarize(dues, s, LocalDate.now());
 
-        String slug = tenant.getName() == null ? "" : tenant.getName().toLowerCase(Locale.ROOT)
-                .replaceAll("[^a-z0-9]+", "-").replaceAll("^-+|-+$", "");
-        String fileName = "pg-tenant-" + (slug.isEmpty() ? "record" : slug) + "-" + LocalDate.now() + ".xlsx";
+        String slug = slug(tenant.getName());
+        String fileName = prefix() + "-tenant-" + (slug.isEmpty() ? "record" : slug) + "-" + LocalDate.now() + ".xlsx";
 
         return build(fileName, (wb, st) -> {
             writeTenantDetail(wb, st, tenant, summary);
@@ -148,12 +151,29 @@ public class ExportService {
     // ---------- loading and calculations ----------
 
     private Snapshot load() {
-        List<Payment> payments = paymentRepository.findAll();
+        Long pgId = pgService.currentId();
+        List<Payment> payments = paymentRepository.findByRentDueTenantRoomPgId(pgId);
         Map<Long, List<Payment>> byDue = new HashMap<>();
         for (Payment p : payments) {
             byDue.computeIfAbsent(p.getRentDue().getId(), k -> new ArrayList<>()).add(p);
         }
-        return new Snapshot(tenantRepository.findAll(), rentDueRepository.findAll(), payments, byDue);
+        return new Snapshot(
+                tenantRepository.findByRoomPgId(pgId),
+                rentDueRepository.findByTenantRoomPgIdOrderByDueDateAscIdAsc(pgId),
+                payments,
+                byDue);
+    }
+
+    private String prefix() {
+        String slug = slug(pgService.current().getName());
+        return slug.isEmpty() ? "pg" : slug;
+    }
+
+    private static String slug(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-+|-+$", "");
     }
 
     private BigDecimal paidOf(RentDue due, Snapshot s) {
@@ -396,6 +416,7 @@ public class ExportService {
         text(head, 1, "Value", st.header);
 
         int[] next = {1};
+        pair(sheet, next, st, "PG", pgService.current().getName());
         pair(sheet, next, st, "Tenant name", t.getName());
         pair(sheet, next, st, "Mobile number", t.getPhone());
         pair(sheet, next, st, "Room", t.getRoom() == null ? "" : t.getRoom().getRoomNumber());

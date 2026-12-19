@@ -1,5 +1,8 @@
 package com.pgmangement1.pg_manager.service;
 
+import com.pgmangement1.pg_manager.audit.AuditAction;
+import com.pgmangement1.pg_manager.audit.AuditSnapshots;
+import com.pgmangement1.pg_manager.audit.AuditValues;
 import com.pgmangement1.pg_manager.config.Fmt;
 import com.pgmangement1.pg_manager.config.Phones;
 import com.pgmangement1.pg_manager.dto.DueView;
@@ -11,7 +14,7 @@ import com.pgmangement1.pg_manager.repository.RentDueRepository;
 import com.pgmangement1.pg_manager.repository.TenantRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -23,6 +26,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 @Service
 public class RentService {
@@ -32,22 +36,47 @@ public class RentService {
     private final RentDueRepository rentDueRepository;
     private final PaymentRepository paymentRepository;
     private final TenantRepository tenantRepository;
+    private final PgService pgService;
+    private final DueDateService dueDateService;
+    private final AuditLogService audit;
+    private final TransactionTemplate tx;
     private final Fmt fmt;
 
     public RentService(RentDueRepository rentDueRepository,
                        PaymentRepository paymentRepository,
                        TenantRepository tenantRepository,
+                       PgService pgService,
+                       DueDateService dueDateService,
+                       AuditLogService audit,
+                       TransactionTemplate tx,
                        Fmt fmt) {
         this.rentDueRepository = rentDueRepository;
         this.paymentRepository = paymentRepository;
         this.tenantRepository = tenantRepository;
+        this.pgService = pgService;
+        this.dueDateService = dueDateService;
+        this.audit = audit;
+        this.tx = tx;
         this.fmt = fmt;
     }
 
-    // ---------- monthly rent records (one per tenant per month) ----------
+    // ---------- monthly rent records (one per tenant per month, for every PG) ----------
 
+    /** Creates the rent records that are close to their due date. Records are only ever created, never changed. */
     public synchronized void generateDues() {
-        YearMonth current = YearMonth.now();
+        generate(false);
+    }
+
+    /** Creates the rent of every month up to this month, even if it is not due yet (used when a tenant moves out). */
+    public synchronized void generateAllDue() {
+        generate(true);
+    }
+
+    private void generate(boolean includeNotYetDue) {
+        LocalDate today = LocalDate.now();
+        YearMonth current = YearMonth.from(today);
+        LocalDate windowEnd = DueDateService.creationWindowEnd(today);
+        DueDateService.PolicyBook policies = dueDateService.policies();
 
         for (Tenant tenant : tenantRepository.findByLeaveDateIsNull()) {
             if (tenant.getJoinDate() == null || tenant.getMonthlyRent() == null) {
@@ -56,22 +85,31 @@ public class RentService {
 
             YearMonth month = YearMonth.from(tenant.getJoinDate());
             while (!month.isAfter(current)) {
+                LocalDate dueDate = DueDateService.dueDateFor(tenant.getJoinDate(), month);
+
+                // rent that is still far from its due date is not created yet, so nothing is pending early
+                if (!includeNotYetDue && dueDate.isAfter(windowEnd)) {
+                    break;
+                }
+
                 LocalDate firstDay = month.atDay(1);
-
                 if (!rentDueRepository.existsByTenantIdAndRentMonth(tenant.getId(), firstDay)) {
-                    int day = tenant.getRentDueDay() == null ? 1 : tenant.getRentDueDay();
-                    LocalDate dueDate = month.atDay(Math.min(day, month.lengthOfMonth()));
-                    if (dueDate.isBefore(tenant.getJoinDate())) {
-                        dueDate = tenant.getJoinDate();
-                    }
-
                     RentDue due = new RentDue();
                     due.setTenant(tenant);
                     due.setRentMonth(firstDay);
                     due.setDueDate(dueDate);
-                    due.setAmountDue(tenant.getMonthlyRent());
+                    due.setAmountDue(policies.amount(tenant, month));
+                    String monthText = fmt.monthLong(firstDay);
+
                     try {
-                        rentDueRepository.save(due);
+                        // the record and its log entry are saved together
+                        tx.executeWithoutResult(status -> {
+                            RentDue saved = rentDueRepository.save(due);
+                            audit.recordSystem(AuditAction.RENT_GENERATED, tenant.getRoom().getPg(), saved.getId(),
+                                    "Rent for " + monthText + " was created for " + tenant.getName()
+                                            + ", due " + fmt.date(dueDate),
+                                    null, AuditSnapshots.rentDue(saved));
+                        });
                     } catch (DataIntegrityViolationException e) {
                         // the database already has this tenant's rent for this month: nothing to do
                     }
@@ -82,11 +120,12 @@ public class RentService {
         }
     }
 
+    /** Unpaid rent of the PG you are working on. */
     public List<DueView> getPendingViews() {
         LocalDate today = LocalDate.now();
         List<DueView> result = new ArrayList<>();
 
-        for (RentDue due : rentDueRepository.findAllByOrderByDueDateAscIdAsc()) {
+        for (RentDue due : rentDueRepository.findByTenantRoomPgIdOrderByDueDateAscIdAsc(pgService.currentId())) {
             BigDecimal paid = totalPaid(due.getId());
             BigDecimal pending = due.getAmountDue().subtract(paid);
 
@@ -112,6 +151,7 @@ public class RentService {
     public synchronized void updateDue(Long dueId, BigDecimal amount, LocalDate dueDate) {
         RentDue due = rentDueRepository.findById(dueId)
                 .orElseThrow(() -> new IllegalArgumentException("This rent record was not found. Please refresh the page."));
+        checkPg(due);
         String month = fmt.monthLong(due.getRentMonth());
 
         BigDecimal newAmount = checkAmount(amount);
@@ -122,13 +162,20 @@ public class RentService {
         }
 
         LocalDate newDueDate = dueDate == null ? due.getDueDate() : dueDate;
-        if (!YearMonth.from(newDueDate).equals(YearMonth.from(due.getRentMonth()))) {
-            throw new IllegalArgumentException("The due date must be inside " + month);
-        }
+        Map<String, String> before = AuditSnapshots.rentDue(due);
 
-        due.setAmountDue(newAmount);
-        due.setDueDate(newDueDate);
-        rentDueRepository.save(due);
+        tx.executeWithoutResult(status -> {
+            due.setAmountDue(newAmount);
+            due.setDueDate(newDueDate);
+            rentDueRepository.save(due);
+
+            AuditValues.Diff diff = AuditValues.diff(before, AuditSnapshots.rentDue(due));
+            if (!diff.isEmpty()) {
+                audit.record(AuditAction.RENT_MODIFIED, due.getTenant().getRoom().getPg(), due.getId(),
+                        "Rent for " + month + " of " + due.getTenant().getName() + " was corrected",
+                        diff.before(), diff.after());
+            }
+        });
     }
 
     // ---------- payments ----------
@@ -141,6 +188,7 @@ public class RentService {
         if (tenant == null) {
             throw new IllegalArgumentException("The tenant for this rent record was not found");
         }
+        checkPg(due);
         String month = fmt.monthLong(due.getRentMonth());
 
         BigDecimal newAmount = checkAmount(amount);
@@ -171,7 +219,14 @@ public class RentService {
         payment.setPaidDate(date);
         payment.setPaymentMode(paymentMode);
         payment.setReferenceNo(clean(referenceNo));
-        paymentRepository.save(payment);
+
+        tx.executeWithoutResult(status -> {
+            Payment saved = paymentRepository.save(payment);
+            audit.record(AuditAction.PAYMENT_ADDED, tenant.getRoom().getPg(), saved.getId(),
+                    fmt.money(newAmount) + " received from " + tenant.getName() + " for " + month
+                            + " by " + paymentMode,
+                    null, AuditSnapshots.payment(saved));
+        });
     }
 
     /** Corrects an existing payment in place. */
@@ -180,6 +235,7 @@ public class RentService {
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new IllegalArgumentException("This payment was not found. Please refresh the page."));
         RentDue due = payment.getRentDue();
+        checkPg(due);
 
         BigDecimal newAmount = checkAmount(amount);
         checkMode(paymentMode);
@@ -194,24 +250,51 @@ public class RentService {
                     + ". The most you can enter for this payment is " + fmt.money(mostAllowed) + ".");
         }
 
-        payment.setAmount(newAmount);
-        payment.setPaidDate(date);
-        payment.setPaymentMode(paymentMode);
-        payment.setReferenceNo(clean(referenceNo));
-        paymentRepository.save(payment);
+        Map<String, String> before = AuditSnapshots.payment(payment);
+
+        tx.executeWithoutResult(status -> {
+            payment.setAmount(newAmount);
+            payment.setPaidDate(date);
+            payment.setPaymentMode(paymentMode);
+            payment.setReferenceNo(clean(referenceNo));
+            paymentRepository.save(payment);
+
+            AuditValues.Diff diff = AuditValues.diff(before, AuditSnapshots.payment(payment));
+            if (!diff.isEmpty()) {
+                audit.record(AuditAction.PAYMENT_UPDATED, due.getTenant().getRoom().getPg(), payment.getId(),
+                        "A payment of " + due.getTenant().getName() + " for "
+                                + fmt.monthLong(due.getRentMonth()) + " was corrected",
+                        diff.before(), diff.after());
+            }
+        });
     }
 
     public synchronized void deletePayment(Long paymentId) {
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new IllegalArgumentException("This payment was not found. Please refresh the page."));
-        paymentRepository.delete(payment);
+        RentDue due = payment.getRentDue();
+        checkPg(due);
+
+        Map<String, String> before = AuditSnapshots.payment(payment);
+        String description = "A payment of " + fmt.money(payment.getAmount()) + " by " + due.getTenant().getName()
+                + " for " + fmt.monthLong(due.getRentMonth()) + " was deleted";
+
+        tx.executeWithoutResult(status -> {
+            audit.record(AuditAction.PAYMENT_DELETED, due.getTenant().getRoom().getPg(), payment.getId(),
+                    description, before, null);
+            paymentRepository.delete(payment);
+        });
     }
 
     public List<Payment> getRecentPayments() {
-        return paymentRepository.findTop10ByOrderByPaidDateDescIdDesc();
+        return paymentRepository.findTop10ByRentDueTenantRoomPgIdOrderByPaidDateDescIdDesc(pgService.currentId());
     }
 
     // ---------- helpers ----------
+
+    private void checkPg(RentDue due) {
+        pgService.check(due.getTenant().getRoom().getPg());
+    }
 
     private BigDecimal totalPaid(Long dueId) {
         BigDecimal sum = paymentRepository.sumByRentDueId(dueId);

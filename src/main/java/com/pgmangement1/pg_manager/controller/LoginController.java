@@ -1,61 +1,43 @@
 package com.pgmangement1.pg_manager.controller;
 
-import com.pgmangement1.pg_manager.config.AuthInterceptor;
-import com.pgmangement1.pg_manager.service.AuthService;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
+import com.pgmangement1.pg_manager.security.CurrentUser;
+import com.pgmangement1.pg_manager.service.UserService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @Controller
 public class LoginController {
 
-    private final AuthService authService;
+    private final UserService userService;
 
-    public LoginController(AuthService authService) {
-        this.authService = authService;
+    public LoginController(UserService userService) {
+        this.userService = userService;
     }
 
     @GetMapping("/login")
-    public String form(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session != null && Boolean.TRUE.equals(session.getAttribute(AuthInterceptor.SESSION_KEY))) {
-            return "redirect:/";
+    public String login(@RequestParam(required = false) String error,
+                        @RequestParam(required = false) String logout,
+                        Model model) {
+        if (userService.noUsers()) {
+            return "redirect:/setup";
         }
-        return "login";
-    }
-
-    @PostMapping("/login")
-    public String login(@RequestParam String pin, HttpServletRequest request, Model model) {
-        AuthService.LoginResult result = authService.login(request.getRemoteAddr(), pin);
-
-        if (result.success()) {
-            HttpSession old = request.getSession(false);
-            if (old != null) {
-                old.invalidate();
-            }
-            request.getSession(true).setAttribute(AuthInterceptor.SESSION_KEY, Boolean.TRUE);
+        if (CurrentUser.idOrNull() != null) {
             return "redirect:/";
         }
 
-        if (result.lockedSeconds() > 0) {
-            long minutes = (result.lockedSeconds() + 59) / 60;
-            model.addAttribute("error", "Too many wrong attempts. Try again in " + minutes + " minute(s).");
-        } else {
-            model.addAttribute("error", "Wrong PIN");
+        if ("locked".equals(error)) {
+            model.addAttribute("error", "Too many wrong attempts. Please wait 5 minutes and try again.");
+        } else if ("invited".equals(error)) {
+            model.addAttribute("error",
+                    "This account is not active yet. Open the invitation link you were sent to set a password.");
+        } else if (error != null) {
+            model.addAttribute("error", "Wrong email or password");
+        }
+        if (logout != null) {
+            model.addAttribute("success", "You have been logged out");
         }
         return "login";
-    }
-
-    @PostMapping("/logout")
-    public String logout(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session != null) {
-            session.invalidate();
-        }
-        return "redirect:/login";
     }
 }

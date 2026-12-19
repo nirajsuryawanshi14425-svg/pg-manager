@@ -2,7 +2,9 @@ package com.pgmangement1.pg_manager.service;
 
 import com.pgmangement1.pg_manager.dto.DashboardData;
 import com.pgmangement1.pg_manager.dto.DueView;
+import com.pgmangement1.pg_manager.dto.TenantRentView;
 import com.pgmangement1.pg_manager.entity.Room;
+import com.pgmangement1.pg_manager.entity.Tenant;
 import com.pgmangement1.pg_manager.repository.PaymentRepository;
 import com.pgmangement1.pg_manager.repository.RentDueRepository;
 import com.pgmangement1.pg_manager.repository.RoomRepository;
@@ -14,9 +16,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 @Service
 public class DashboardService {
@@ -26,31 +26,40 @@ public class DashboardService {
     private final PaymentRepository paymentRepository;
     private final RentDueRepository rentDueRepository;
     private final RentService rentService;
+    private final TenantRentService tenantRentService;
+    private final DueDateService dueDateService;
+    private final PgService pgService;
 
     public DashboardService(RoomRepository roomRepository,
                             TenantRepository tenantRepository,
                             PaymentRepository paymentRepository,
                             RentDueRepository rentDueRepository,
-                            RentService rentService) {
+                            RentService rentService,
+                            TenantRentService tenantRentService,
+                            DueDateService dueDateService,
+                            PgService pgService) {
         this.roomRepository = roomRepository;
         this.tenantRepository = tenantRepository;
         this.paymentRepository = paymentRepository;
         this.rentDueRepository = rentDueRepository;
         this.rentService = rentService;
+        this.tenantRentService = tenantRentService;
+        this.dueDateService = dueDateService;
+        this.pgService = pgService;
     }
 
-    public DashboardData build() {
+    /** Everything for the dashboard. The selected month only changes the "rent due in ..." figures. */
+    public DashboardData build(YearMonth selected) {
         rentService.generateDues();
 
+        Long pgId = pgService.currentId();
         LocalDate today = LocalDate.now();
         YearMonth thisMonth = YearMonth.from(today);
-        LocalDate monthStart = thisMonth.atDay(1);
-        LocalDate monthEnd = thisMonth.atEndOfMonth();
 
         DashboardData d = new DashboardData();
 
-        // rooms and beds (rooms under repair are not counted as beds)
-        List<Room> rooms = roomRepository.findAll();
+        // ---------- rooms and beds (rooms under repair are not counted as beds) ----------
+        List<Room> rooms = roomRepository.findByPgIdOrderByRoomNumberAsc(pgId);
         d.setTotalRooms(rooms.size());
         d.setRoomsUnderRepair(rooms.stream().filter(r -> !r.isActive()).count());
 
@@ -66,55 +75,94 @@ public class DashboardService {
         d.setOccupiedBeds(occupiedBeds);
         d.setVacantBeds((int) Math.max(totalBeds - occupiedBeds, 0));
         d.setOccupancyPercent(totalBeds == 0 ? 0 : (int) Math.min(100, occupiedBeds * 100 / totalBeds));
-        d.setCurrentTenants(tenantRepository.findByLeaveDateIsNull().size());
+        d.setCurrentTenants((int) tenantRepository.countByRoomPgIdAndLeaveDateIsNull(pgId));
 
-        // money for this month
-        BigDecimal expected = nz(rentDueRepository.sumAmountDueForMonth(monthStart));
-        BigDecimal paidForMonth = nz(paymentRepository.sumForRentMonth(monthStart));
-        int progress = 0;
-        if (expected.signum() > 0) {
-            progress = paidForMonth.multiply(BigDecimal.valueOf(100))
-                    .divide(expected, 0, RoundingMode.DOWN)
-                    .min(BigDecimal.valueOf(100))
-                    .intValue();
-        }
-        d.setCollectedThisMonth(nz(paymentRepository.sumPaidBetween(monthStart, monthEnd)));
-        d.setExpectedThisMonth(expected);
-        d.setPaidForThisMonth(paidForMonth);
-        d.setProgressPercent(progress);
+        // ---------- money received this calendar month ----------
+        d.setCollectedThisMonth(nz(paymentRepository.sumPaidBetween(
+                thisMonth.atDay(1), thisMonth.atEndOfMonth(), pgId)));
 
-        // pending, overdue and upcoming
-        BigDecimal totalPending = BigDecimal.ZERO;
-        BigDecimal overdueAmount = BigDecimal.ZERO;
-        Set<Long> pendingTenants = new HashSet<>();
-        Set<Long> overdueTenants = new HashSet<>();
-        List<DueView> overdue = new ArrayList<>();
+        // ---------- the month chosen with the selector ----------
+        fillSelectedMonth(d, selected, thisMonth, pgId);
+
+        // ---------- pending, overdue and upcoming (grouped by tenant) ----------
+        List<DueView> views = rentService.getPendingViews();
+        List<TenantRentView> allGroups = tenantRentService.groupAll(views);
+        List<TenantRentView> overdueGroups = tenantRentService.groupOverdue(views);
+
+        d.setTotalPending(sum(allGroups));
+        d.setPendingTenants(allGroups.size());
+        d.setOverdueAmount(sum(overdueGroups));
+        d.setOverdueTenants(overdueGroups.size());
+        d.setOverdueGroupCount(overdueGroups.size());
+        d.setOverdueGroups(overdueGroups.stream().limit(5).toList());
+
         List<DueView> upcoming = new ArrayList<>();
         LocalDate limit = today.plusDays(7);
-
-        for (DueView v : rentService.getPendingViews()) {
-            Long tenantId = v.getDue().getTenant().getId();
-            totalPending = totalPending.add(v.getPending());
-            pendingTenants.add(tenantId);
-
-            if ("OVERDUE".equals(v.getStatus())) {
-                overdueAmount = overdueAmount.add(v.getPending());
-                overdueTenants.add(tenantId);
-                overdue.add(v);
-            } else if (!v.getDue().getDueDate().isAfter(limit)) {
+        for (DueView v : views) {
+            if (!"OVERDUE".equals(v.getStatus()) && !v.getDue().getDueDate().isAfter(limit)) {
                 upcoming.add(v);
             }
         }
-
-        d.setTotalPending(totalPending);
-        d.setOverdueAmount(overdueAmount);
-        d.setPendingTenants(pendingTenants.size());
-        d.setOverdueTenants(overdueTenants.size());
-        d.setOverdueCount(overdue.size());
         d.setUpcomingCount(upcoming.size());
-        d.setOverdueList(overdue.stream().limit(5).toList());
         d.setUpcomingList(upcoming.stream().limit(8).toList());
         return d;
+    }
+
+    /**
+     * Rent whose DUE DATE falls in the selected month: how much, how much is paid, how much is left.
+     * For a month whose rent has not been created yet (a future month), the amount is worked out from the
+     * tenants' joining dates, so the figure is a forecast. Nothing is created or changed.
+     */
+    private void fillSelectedMonth(DashboardData d, YearMonth selected, YearMonth thisMonth, Long pgId) {
+        LocalDate start = selected.atDay(1);
+        LocalDate end = selected.atEndOfMonth();
+
+        BigDecimal due = nz(rentDueRepository.sumAmountDueDueBetween(start, end, pgId));
+        BigDecimal collected = nz(paymentRepository.sumForDueDateBetween(start, end, pgId));
+        boolean forecast = false;
+
+        // rent that falls due in this month but has no record yet: the rent of the month before it
+        YearMonth rentMonth = selected.minusMonths(1);
+        LocalDate rentMonthDay = rentMonth.atDay(1);
+        DueDateService.PolicyBook policies = dueDateService.policies();
+
+        for (Tenant tenant : tenantRepository.findByRoomPgIdAndLeaveDateIsNull(pgId)) {
+            if (tenant.getJoinDate() == null || tenant.getMonthlyRent() == null) {
+                continue;
+            }
+            if (YearMonth.from(tenant.getJoinDate()).isAfter(rentMonth)) {
+                continue;
+            }
+            if (rentDueRepository.existsByTenantIdAndRentMonth(tenant.getId(), rentMonthDay)) {
+                continue;
+            }
+            due = due.add(policies.amount(tenant, rentMonth));
+            forecast = true;
+        }
+
+        BigDecimal remaining = due.subtract(collected).max(BigDecimal.ZERO);
+        int percent = 0;
+        if (due.signum() > 0) {
+            percent = collected.multiply(BigDecimal.valueOf(100))
+                    .divide(due, 0, RoundingMode.DOWN)
+                    .min(BigDecimal.valueOf(100))
+                    .intValue();
+        }
+
+        d.setSelectedMonth(start);
+        d.setMonthValue(selected.toString());
+        d.setPrevMonthValue(selected.minusMonths(1).toString());
+        d.setNextMonthValue(selected.plusMonths(1).toString());
+        d.setCurrentMonthSelected(selected.equals(thisMonth));
+        d.setForecast(forecast);
+        d.setMonthDue(due);
+        d.setMonthCollected(collected);
+        d.setMonthRemaining(remaining);
+        d.setMonthPercent(percent);
+    }
+
+    private BigDecimal sum(List<TenantRentView> groups) {
+        return groups.stream().map(TenantRentView::getTotalOutstanding).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private BigDecimal nz(BigDecimal value) {

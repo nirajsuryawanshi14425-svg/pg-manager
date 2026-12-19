@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Invitation')}"></head>
+<body class="login-body">
+<div th:replace="~{fragments :: alerts}"></div>
+
+<main class="login-card app-card" style="max-width: 440px;">
+
+    <div th:if="${invalid}" class="text-center">
+        <div class="login-icon"><i class="bi bi-link-45deg"></i></div>
+        <h1 class="h5">This link cannot be used</h1>
+        <p class="text-muted small mb-0">
+            It may have been used already, or it has expired. Ask the owner to send you a new one.
+        </p>
+    </div>
+
+    <div th:if="${!invalid}">
+        <div class="text-center mb-3">
+            <div class="login-icon"><i class="bi bi-person-check"></i></div>
+            <h1 class="h4 mb-1">Welcome, <span th:text="${person.fullName}"></span></h1>
+            <div class="text-muted small" th:text="${person.email}"></div>
+        </div>
+
+        <div class="small mb-3">
+            You have been added to:
+            <ul class="mb-0">
+                <li th:each="m : ${memberships}">
+                    <b th:text="${m.pg.name}"></b> as <span th:text="${m.role.label}"></span>
+                </li>
+            </ul>
+        </div>
+
+        <form th:action="@{/invite/{token}(token=${token})}" method="post" class="row g-2">
+            <div class="col-12">
+                <label class="form-label">Choose a password</label>
+                <input type="password" name="password" class="form-control" autocomplete="new-password" required>
+                <div class="small text-muted">At least 8 characters, with letters and numbers.</div>
+            </div>
+            <div class="col-12">
+                <label class="form-label">Repeat the password</label>
+                <input type="password" name="confirmPassword" class="form-control" autocomplete="new-password" required>
+            </div>
+            <div class="col-12">
+                <button class="btn btn-primary w-100 mt-2">Save password</button>
+            </div>
+        </form>
+    </div>
+</main>
+
+</body>
+</html>
