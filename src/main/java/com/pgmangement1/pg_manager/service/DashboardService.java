@@ -54,8 +54,6 @@ public class DashboardService {
 
     /** Everything for the dashboard. The selected month only changes the "rent due in ..." figures. */
     public DashboardData build(YearMonth selected) {
-        rentService.generateDues();
-
         Long pgId = pgService.currentId();
         LocalDate today = LocalDate.now();
         YearMonth thisMonth = YearMonth.from(today);

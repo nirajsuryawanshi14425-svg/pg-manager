@@ -39,8 +39,6 @@ public class RentController {
 
     @GetMapping
     public String list(Model model) {
-        rentService.generateDues();
-
         List<TenantRentView> groups = tenantRentService.pendingByTenant();
         BigDecimal totalPending = groups.stream()
                 .map(TenantRentView::getTotalOutstanding)

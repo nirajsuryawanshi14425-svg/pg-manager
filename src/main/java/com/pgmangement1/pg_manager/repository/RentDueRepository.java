@@ -17,15 +17,15 @@ public interface RentDueRepository extends JpaRepository<RentDue, Long> {
 
     List<RentDue> findByTenantId(Long tenantId);
 
+    /** The months (first days) a tenant already has rent for: one query per tenant when generating rent. */
+    @Query("select d.rentMonth from RentDue d where d.tenant.id = :tenantId")
+    List<LocalDate> rentMonthsOfTenant(@Param("tenantId") Long tenantId);
+
     /** Ids of the tenants of a PG that already have rent for the given month. */
     @Query("select d.tenant.id from RentDue d where d.rentMonth = :rentMonth and d.tenant.room.pg.id = :pgId")
     List<Long> tenantIdsWithRentForMonth(@Param("rentMonth") LocalDate rentMonth, @Param("pgId") Long pgId);
 
     List<RentDue> findByTenantIdOrderByRentMonthDesc(Long tenantId);
-
-    @Query("select sum(d.amountDue) from RentDue d "
-            + "where d.rentMonth = :rentMonth and d.tenant.room.pg.id = :pgId")
-    BigDecimal sumAmountDueForMonth(@Param("rentMonth") LocalDate rentMonth, @Param("pgId") Long pgId);
 
     /** Rent whose DUE DATE falls between two dates. */
     @Query("select sum(d.amountDue) from RentDue d "
@@ -33,7 +33,4 @@ public interface RentDueRepository extends JpaRepository<RentDue, Long> {
     BigDecimal sumAmountDueDueBetween(@Param("startDate") LocalDate startDate,
                                       @Param("endDate") LocalDate endDate,
                                       @Param("pgId") Long pgId);
-
-    @Query("select max(d.rentMonth) from RentDue d where d.tenant.room.pg.id = :pgId")
-    LocalDate findLatestRentMonth(@Param("pgId") Long pgId);
 }

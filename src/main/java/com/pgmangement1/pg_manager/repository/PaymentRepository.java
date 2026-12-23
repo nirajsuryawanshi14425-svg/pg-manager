@@ -19,18 +19,11 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             + "where p.rentDue.tenant.room.pg.id = :pgId group by p.rentDue.id")
     List<Object[]> totalsPerRentDue(@Param("pgId") Long pgId);
 
-    @Query("select sum(p.amount) from Payment p where p.rentDue.id = :dueId and p.id <= :paymentId")
-    BigDecimal sumUpToPayment(@Param("dueId") Long dueId, @Param("paymentId") Long paymentId);
-
     @Query("select sum(p.amount) from Payment p where p.paidDate >= :startDate and p.paidDate <= :endDate "
             + "and p.rentDue.tenant.room.pg.id = :pgId")
     BigDecimal sumPaidBetween(@Param("startDate") LocalDate startDate,
                               @Param("endDate") LocalDate endDate,
                               @Param("pgId") Long pgId);
-
-    @Query("select sum(p.amount) from Payment p "
-            + "where p.rentDue.rentMonth = :rentMonth and p.rentDue.tenant.room.pg.id = :pgId")
-    BigDecimal sumForRentMonth(@Param("rentMonth") LocalDate rentMonth, @Param("pgId") Long pgId);
 
     /** Payments made against rent whose DUE DATE falls between two dates. */
     @Query("select sum(p.amount) from Payment p where p.rentDue.dueDate >= :startDate "

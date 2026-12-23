@@ -12,6 +12,8 @@ import com.pgmangement1.pg_manager.entity.Tenant;
 import com.pgmangement1.pg_manager.repository.PaymentRepository;
 import com.pgmangement1.pg_manager.repository.RentDueRepository;
 import com.pgmangement1.pg_manager.repository.TenantRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -25,13 +27,16 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class RentService {
 
+    private static final Logger log = LoggerFactory.getLogger(RentService.class);
     private static final List<String> MODES = List.of("CASH", "UPI", "BANK");
 
     private final RentDueRepository rentDueRepository;
@@ -78,11 +83,15 @@ public class RentService {
         YearMonth current = YearMonth.from(today);
         LocalDate windowEnd = DueDateService.creationWindowEnd(today);
         DueDateService.PolicyBook policies = dueDateService.policies();
+        int created = 0;
 
         for (Tenant tenant : tenantRepository.findByLeaveDateIsNull()) {
             if (tenant.getJoinDate() == null || tenant.getMonthlyRent() == null) {
                 continue;
             }
+
+            // the months this tenant already has, read once (was: one exists query per month)
+            Set<LocalDate> existing = new HashSet<>(rentDueRepository.rentMonthsOfTenant(tenant.getId()));
 
             YearMonth month = YearMonth.from(tenant.getJoinDate());
             while (!month.isAfter(current)) {
@@ -94,7 +103,7 @@ public class RentService {
                 }
 
                 LocalDate firstDay = month.atDay(1);
-                if (!rentDueRepository.existsByTenantIdAndRentMonth(tenant.getId(), firstDay)) {
+                if (!existing.contains(firstDay)) {
                     RentDue due = new RentDue();
                     due.setTenant(tenant);
                     due.setRentMonth(firstDay);
@@ -111,13 +120,18 @@ public class RentService {
                                             + ", due " + fmt.date(dueDate),
                                     null, AuditSnapshots.rentDue(saved));
                         });
+                        created++;
                     } catch (DataIntegrityViolationException e) {
                         // the database already has this tenant's rent for this month: nothing to do
                     }
+                    existing.add(firstDay);
                 }
 
                 month = month.plusMonths(1);
             }
+        }
+        if (created > 0) {
+            log.info("Rent generation created {} rent record(s)", created);
         }
     }
 

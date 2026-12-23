@@ -1,5 +1,7 @@
 package com.pgmangement1.pg_manager.controller;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.pgmangement1.pg_manager.dto.DueView;
 import com.pgmangement1.pg_manager.entity.Tenant;
 import com.pgmangement1.pg_manager.service.RentRuleService;
@@ -23,6 +25,8 @@ import java.time.LocalDate;
 @Controller
 @RequestMapping("/tenants")
 public class TenantController {
+
+    private static final Logger log = LoggerFactory.getLogger(TenantController.class);
 
     private final TenantService tenantService;
     private final RoomService roomService;
@@ -54,6 +58,12 @@ public class TenantController {
                        RedirectAttributes redirectAttributes) {
         try {
             tenantService.addTenant(tenant, roomId, rentType);
+            try {
+                // the new tenant's rent is created now; the scheduled job would also do it within 15 minutes
+                rentService.generateDues();
+            } catch (RuntimeException e) {
+                log.warn("Rent could not be created right after adding a tenant; the scheduled job will retry", e);
+            }
             redirectAttributes.addFlashAttribute("success", "Tenant added");
             return "redirect:/tenants";
         } catch (IllegalArgumentException | IllegalStateException e) {
