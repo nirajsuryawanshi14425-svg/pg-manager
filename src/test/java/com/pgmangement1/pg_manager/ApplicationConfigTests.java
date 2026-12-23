@@ -38,4 +38,11 @@ class ApplicationConfigTests {
             TimeZone.setDefault(before);
         }
     }
+
+    @Test
+    void ownerRecoveryIsOffByDefaultAndSetupCodeComesFromTheEnvironment() throws Exception {
+        var properties = MainProperties.load();
+        assertEquals("${APP_RECOVERY_ENABLED:false}", properties.getProperty("app.recovery.enabled"));
+        assertEquals("${APP_SETUP_CODE:}", properties.getProperty("app.setup-code"));
+    }
 }

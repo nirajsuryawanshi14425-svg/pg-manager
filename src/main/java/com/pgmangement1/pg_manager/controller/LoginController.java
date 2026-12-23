@@ -35,6 +35,7 @@ public class LoginController {
         } else if (error != null) {
             model.addAttribute("error", "Wrong email or password");
         }
+        model.addAttribute("recoveryEnabled", userService.recoveryEnabled());
         if (logout != null) {
             model.addAttribute("success", "You have been logged out");
         }

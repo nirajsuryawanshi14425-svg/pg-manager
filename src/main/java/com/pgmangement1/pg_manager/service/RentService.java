@@ -24,6 +24,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -122,11 +123,21 @@ public class RentService {
 
     /** Unpaid rent of the PG you are working on. */
     public List<DueView> getPendingViews() {
+        return pendingViews(pgService.currentId());
+    }
+
+    List<DueView> pendingViews(Long pgId) {
         LocalDate today = LocalDate.now();
         List<DueView> result = new ArrayList<>();
 
-        for (RentDue due : rentDueRepository.findByTenantRoomPgIdOrderByDueDateAscIdAsc(pgService.currentId())) {
-            BigDecimal paid = totalPaid(due.getId());
+        // all payment totals of the PG in one query (was: one SUM query for every rent record)
+        Map<Long, BigDecimal> paidByDue = new HashMap<>();
+        for (Object[] row : paymentRepository.totalsPerRentDue(pgId)) {
+            paidByDue.put((Long) row[0], (BigDecimal) row[1]);
+        }
+
+        for (RentDue due : rentDueRepository.findByTenantRoomPgIdOrderByDueDateAscIdAsc(pgId)) {
+            BigDecimal paid = paidByDue.getOrDefault(due.getId(), BigDecimal.ZERO);
             BigDecimal pending = due.getAmountDue().subtract(paid);
 
             if (pending.compareTo(BigDecimal.ZERO) <= 0) {

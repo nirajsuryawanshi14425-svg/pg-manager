@@ -43,6 +43,8 @@ public class UserService {
     private static final Pattern EMAIL = Pattern.compile("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
     private static final Duration INVITE_VALID = Duration.ofDays(7);
     private static final SecureRandom RANDOM = new SecureRandom();
+    static final int MIN_SETUP_CODE_LENGTH = 12;
+    private static final Duration SETUP_LOCK = Duration.ofMinutes(15);
 
     private final AppUserRepository userRepository;
     private final PgMembershipRepository membershipRepository;
@@ -53,6 +55,7 @@ public class UserService {
     private final LoginAttempts attempts;
     private final AuditLogService audit;
     private final String setupCode;
+    private final boolean recoveryEnabled;
 
     public UserService(AppUserRepository userRepository,
                        PgMembershipRepository membershipRepository,
@@ -62,7 +65,8 @@ public class UserService {
                        PasswordEncoder passwordEncoder,
                        LoginAttempts attempts,
                        AuditLogService audit,
-                       @Value("${app.setup-code:${app.pin:}}") String setupCode) {
+                       @Value("${app.setup-code:}") String setupCode,
+                       @Value("${app.recovery.enabled:false}") boolean recoveryEnabled) {
         this.userRepository = userRepository;
         this.membershipRepository = membershipRepository;
         this.invitationRepository = invitationRepository;
@@ -72,6 +76,12 @@ public class UserService {
         this.attempts = attempts;
         this.audit = audit;
         this.setupCode = setupCode;
+        this.recoveryEnabled = recoveryEnabled;
+    }
+
+    /** Owner password recovery by setup code is off unless app.recovery.enabled=true. */
+    public boolean recoveryEnabled() {
+        return recoveryEnabled;
     }
 
     public boolean noUsers() {
@@ -114,11 +124,15 @@ public class UserService {
     /** Lets a Main Owner who forgot the password set a new one, using the setup code. */
     @Transactional
     public synchronized void recoverOwnerPassword(String codeInput, String email, String password, String confirm) {
+        if (!recoveryEnabled) {
+            throw new IllegalStateException("Password recovery is turned off. The owner can turn it on in "
+                    + "application.properties (app.recovery.enabled=true), restart the app, recover, then turn it off again.");
+        }
         checkSetupCode(codeInput);
         String cleanEmail = cleanEmail(email);
         AppUser user = userRepository.findByEmail(cleanEmail).orElse(null);
         if (user == null || !membershipRepository.existsByUserIdAndRole(user.getId(), Role.MAIN_OWNER)) {
-            attempts.recordFailure("setup");
+            attempts.recordFailure("setup", SETUP_LOCK);
             throw new IllegalArgumentException("No Main Owner account was found for that email");
         }
         validatePassword(password, confirm, cleanEmail);
@@ -138,15 +152,19 @@ public class UserService {
     private void checkSetupCode(String codeInput) {
         if (setupCode == null || setupCode.isBlank()) {
             throw new IllegalStateException(
-                    "Set app.setup-code in application.properties and restart the app first");
+                    "Set the APP_SETUP_CODE environment variable (app.setup-code) and restart the app first");
+        }
+        if (setupCode.length() < MIN_SETUP_CODE_LENGTH) {
+            throw new IllegalStateException("The configured setup code is too short. Use at least "
+                    + MIN_SETUP_CODE_LENGTH + " characters and restart the app.");
         }
         if (attempts.isLocked("setup")) {
-            throw new IllegalStateException("Too many wrong setup codes. Please wait 5 minutes.");
+            throw new IllegalStateException("Too many wrong setup codes. Please wait 15 minutes.");
         }
         boolean ok = codeInput != null && MessageDigest.isEqual(
                 setupCode.getBytes(StandardCharsets.UTF_8), codeInput.getBytes(StandardCharsets.UTF_8));
         if (!ok) {
-            attempts.recordFailure("setup");
+            attempts.recordFailure("setup", SETUP_LOCK);
             throw new IllegalArgumentException("The setup code is not correct");
         }
     }

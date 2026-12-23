@@ -39,10 +39,15 @@ public class LoginAttempts {
     }
 
     public synchronized void recordFailure(String id) {
+        recordFailure(id, LOCK_TIME);
+    }
+
+    /** Same counting, but with a longer lock (used for the setup code). */
+    public synchronized void recordFailure(String id, Duration lockTime) {
         Entry entry = entries.computeIfAbsent(key(id), k -> new Entry());
         entry.failures++;
         if (entry.failures >= MAX_FAILURES) {
-            entry.lockedUntil = Instant.now().plus(LOCK_TIME);
+            entry.lockedUntil = Instant.now().plus(lockTime);
         }
     }
 

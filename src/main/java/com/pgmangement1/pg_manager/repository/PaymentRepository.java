@@ -14,6 +14,11 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @Query("select sum(p.amount) from Payment p where p.rentDue.id = :dueId")
     BigDecimal sumByRentDueId(@Param("dueId") Long dueId);
 
+    /** [rentDueId, total paid] for every rent record of a PG that has payments: one query instead of one per record. */
+    @Query("select p.rentDue.id, sum(p.amount) from Payment p "
+            + "where p.rentDue.tenant.room.pg.id = :pgId group by p.rentDue.id")
+    List<Object[]> totalsPerRentDue(@Param("pgId") Long pgId);
+
     @Query("select sum(p.amount) from Payment p where p.rentDue.id = :dueId and p.id <= :paymentId")
     BigDecimal sumUpToPayment(@Param("dueId") Long dueId, @Param("paymentId") Long paymentId);
 

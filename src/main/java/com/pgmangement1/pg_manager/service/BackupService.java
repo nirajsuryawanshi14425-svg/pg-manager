@@ -13,6 +13,11 @@ import javax.sql.DataSource;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermission;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -39,6 +44,44 @@ public class BackupService {
         this.dataSource = dataSource;
         this.backupDir = Path.of(dir).toAbsolutePath().normalize();
         Files.createDirectories(backupDir);
+        ownerOnly(backupDir, true);
+    }
+
+    /**
+     * Backups hold every tenant's personal data, so on Linux/Android only the account that runs the app
+     * may read them. On Windows (no POSIX permissions) this quietly does nothing.
+     */
+    private static void ownerOnly(Path path, boolean directory) {
+        try {
+            Set<PosixFilePermission> mode = directory
+                    ? Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE,
+                    PosixFilePermission.OWNER_EXECUTE)
+                    : Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE);
+            Files.setPosixFilePermissions(path, mode);
+        } catch (UnsupportedOperationException | IOException e) {
+            log.debug("Could not restrict permissions of {}: {}", path, e.toString());
+        }
+    }
+
+    /** A backup counts only if it is a readable zip that contains the database file. */
+    static void verifyBackup(Path file) {
+        try (ZipFile zip = new ZipFile(file.toFile())) {
+            boolean hasDatabase = false;
+            var entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                if (entry.getName().endsWith(".mv.db") && entry.getSize() != 0) {
+                    try (var in = zip.getInputStream(entry)) {
+                        hasDatabase = in.read() != -1;
+                    }
+                }
+            }
+            if (!hasDatabase) {
+                throw new IllegalStateException("Backup check failed: the file has no database inside");
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("Backup check failed: the file cannot be read as a zip", e);
+        }
     }
 
     public Path getBackupDir() {
@@ -47,17 +90,44 @@ public class BackupService {
 
     public synchronized String backupNow() {
         String name = "pgbackup-" + LocalDateTime.now().format(FORMAT) + ".zip";
-        String sqlPath = backupDir.resolve(name).toString().replace('\\', '/').replace("'", "''");
+        // written under a temporary name first: a failed attempt can then never touch a finished backup,
+        // even one made in the same second
+        Path file = backupDir.resolve(name);
+        Path partial = backupDir.resolve(name + ".partial");
+        String sqlPath = partial.toString().replace('\\', '/').replace("'", "''");
 
+        discard(partial);
         try (Connection connection = dataSource.getConnection();
              Statement statement = connection.createStatement()) {
             statement.execute("BACKUP TO '" + sqlPath + "'");
         } catch (SQLException e) {
+            discard(partial);
             throw new IllegalStateException("Backup failed: " + e.getMessage(), e);
+        }
+
+        // check before anything old is removed, so a bad backup can never replace a good one
+        try {
+            verifyBackup(partial);
+            ownerOnly(partial, false);
+            Files.move(partial, file, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            discard(partial);
+            throw new IllegalStateException("Backup failed: " + e.getMessage(), e);
+        } catch (IllegalStateException e) {
+            discard(partial);
+            throw e;
         }
 
         deleteOldBackups();
         return name;
+    }
+
+    private void discard(Path file) {
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException e) {
+            log.warn("Could not remove the incomplete backup {}", file.getFileName());
+        }
     }
 
     public List<BackupFile> listBackups() {

@@ -309,10 +309,16 @@ public class TenantService {
         return value;
     }
 
-    // ---------- duplicate checks (across all PGs) ----------
+    // ---------- duplicate checks (selected PG only) ----------
 
-    private void checkDuplicates(Long excludeId, String fullName, String mobile) {
-        List<Tenant> others = tenantRepository.findAll().stream()
+    // Only the PG being worked in is compared: the same person may live in two PGs, and nothing
+    // about another PG (names, rooms, numbers) may ever appear in a message.
+    void checkDuplicates(Long excludeId, String fullName, String mobile) {
+        Long pgId = pgService.currentId();
+        List<Tenant> inThisPg = CHECK_PAST_TENANTS
+                ? tenantRepository.findByRoomPgId(pgId)
+                : tenantRepository.findByRoomPgIdAndLeaveDateIsNull(pgId);
+        List<Tenant> others = inThisPg.stream()
                 .filter(t -> excludeId == null || !excludeId.equals(t.getId()))
                 .filter(t -> CHECK_PAST_TENANTS || t.getLeaveDate() == null)
                 .toList();
@@ -349,9 +355,6 @@ public class TenantService {
 
     private String describe(Tenant other) {
         String room = other.getRoom() == null ? "no room" : "Room " + other.getRoom().getRoomNumber();
-        if (other.getRoom() != null && !pgService.currentId().equals(other.getRoom().getPg().getId())) {
-            room = room + " in " + other.getRoom().getPg().getName();
-        }
         if (other.getLeaveDate() == null) {
             return room + ", current tenant";
         }

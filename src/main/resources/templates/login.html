@@ -26,7 +26,7 @@
     </form>
 
     <div class="text-center mt-3 small">
-        <a href="/recover">Main Owner forgot the password?</a>
+        <a th:if="${recoveryEnabled}" href="/recover">Main Owner forgot the password?</a>
         <div class="text-muted mt-1">Everyone else: ask the Main Owner for a new link.</div>
     </div>
 </main>

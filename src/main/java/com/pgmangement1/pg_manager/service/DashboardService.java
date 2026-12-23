@@ -16,7 +16,11 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 public class DashboardService {
@@ -63,12 +67,17 @@ public class DashboardService {
         d.setTotalRooms(rooms.size());
         d.setRoomsUnderRepair(rooms.stream().filter(r -> !r.isActive()).count());
 
+        // current tenants of every room in one query (was: one count query per room)
+        Map<Long, Long> tenantsPerRoom = new HashMap<>();
+        for (Object[] row : tenantRepository.countCurrentPerRoom(pgId)) {
+            tenantsPerRoom.put((Long) row[0], (Long) row[1]);
+        }
         int totalBeds = 0;
         long occupiedBeds = 0;
         for (Room room : rooms) {
             if (room.isActive()) {
                 totalBeds += room.getCapacity();
-                occupiedBeds += tenantRepository.countByRoomIdAndLeaveDateIsNull(room.getId());
+                occupiedBeds += tenantsPerRoom.getOrDefault(room.getId(), 0L);
             }
         }
         d.setTotalBeds(totalBeds);
@@ -126,6 +135,8 @@ public class DashboardService {
         LocalDate rentMonthDay = rentMonth.atDay(1);
         DueDateService.PolicyBook policies = dueDateService.policies();
 
+        // tenants who already have this month's rent, found in one query (was: one query per tenant)
+        Set<Long> haveRent = new HashSet<>(rentDueRepository.tenantIdsWithRentForMonth(rentMonthDay, pgId));
         for (Tenant tenant : tenantRepository.findByRoomPgIdAndLeaveDateIsNull(pgId)) {
             if (tenant.getJoinDate() == null || tenant.getMonthlyRent() == null) {
                 continue;
@@ -133,7 +144,7 @@ public class DashboardService {
             if (YearMonth.from(tenant.getJoinDate()).isAfter(rentMonth)) {
                 continue;
             }
-            if (rentDueRepository.existsByTenantIdAndRentMonth(tenant.getId(), rentMonthDay)) {
+            if (haveRent.contains(tenant.getId())) {
                 continue;
             }
             due = due.add(policies.amount(tenant, rentMonth));

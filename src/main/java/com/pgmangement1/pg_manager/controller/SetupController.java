@@ -45,7 +45,12 @@ public class SetupController {
     }
 
     @GetMapping("/recover")
-    public String recoverForm() {
+    public String recoverForm(RedirectAttributes redirectAttributes) {
+        if (!userService.recoveryEnabled()) {
+            redirectAttributes.addFlashAttribute("error",
+                    "Password recovery is turned off. Ask the owner who runs the server.");
+            return "redirect:/login";
+        }
         return "recover";
     }
 

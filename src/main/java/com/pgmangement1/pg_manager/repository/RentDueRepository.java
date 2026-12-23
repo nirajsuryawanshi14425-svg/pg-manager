@@ -17,6 +17,10 @@ public interface RentDueRepository extends JpaRepository<RentDue, Long> {
 
     List<RentDue> findByTenantId(Long tenantId);
 
+    /** Ids of the tenants of a PG that already have rent for the given month. */
+    @Query("select d.tenant.id from RentDue d where d.rentMonth = :rentMonth and d.tenant.room.pg.id = :pgId")
+    List<Long> tenantIdsWithRentForMonth(@Param("rentMonth") LocalDate rentMonth, @Param("pgId") Long pgId);
+
     List<RentDue> findByTenantIdOrderByRentMonthDesc(Long tenantId);
 
     @Query("select sum(d.amountDue) from RentDue d "
