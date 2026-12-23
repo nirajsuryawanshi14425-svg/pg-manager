@@ -10,6 +10,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
 public class ReceiptController {
+
     private final ReceiptService receiptService;
     private final String pgName;
     private final String pgAddress;
@@ -33,11 +34,9 @@ public class ReceiptController {
             model.addAttribute("pgAddress", pgAddress);
             model.addAttribute("pgPhone", pgPhone);
             return "receipt";
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | IllegalStateException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
             return "redirect:/rent";
         }
     }
 }
-
-

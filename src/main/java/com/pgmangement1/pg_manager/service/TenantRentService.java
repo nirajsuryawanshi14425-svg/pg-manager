@@ -12,21 +12,26 @@ import java.math.RoundingMode;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Shows the unpaid rent of each tenant as one block, and takes one payment for all of a tenant's months. */
 @Service
 public class TenantRentService {
 
-    public record GroupPayment(String tenantName, int months, BigDecimal paid, BigDecimal remaining) {
+    public record GroupPayment(String tenantName, int months, BigDecimal paid, BigDecimal remaining,
+                               List<Long> paymentIds) {
     }
 
     private final RentService rentService;
+    private final ReceiptPdfService receiptService;
     private final TransactionTemplate tx;
     private final Fmt fmt;
 
-    public TenantRentService(RentService rentService, TransactionTemplate tx, Fmt fmt) {
+    public TenantRentService(RentService rentService, ReceiptPdfService receiptService,
+                             TransactionTemplate tx, Fmt fmt) {
         this.rentService = rentService;
+        this.receiptService = receiptService;
         this.tx = tx;
         this.fmt = fmt;
     }
@@ -47,7 +52,7 @@ public class TenantRentService {
 
     /**
      * Records one payment for a tenant and spreads it over their unpaid months, oldest first.
-     * Each month gets its own payment (and receipt), so the month-wise history is kept.
+     * Each month gets its own payment (and its own receipt), so the month-wise history is kept.
      * It is all saved together or not at all. A null amount means "everything that is outstanding".
      */
     public GroupPayment payTenant(Long tenantId, BigDecimal amount, LocalDate paidDate,
@@ -76,20 +81,20 @@ public class TenantRentService {
             List<BigDecimal> shares = RentGrouping.allocate(
                     months.stream().map(DueView::getPending).toList(), pay);
 
-            int[] used = {0};
+            List<Long> paymentIds = new ArrayList<>();
             tx.executeWithoutResult(status -> {
                 for (int i = 0; i < months.size(); i++) {
                     BigDecimal share = shares.get(i);
                     if (share.signum() <= 0) {
                         continue;
                     }
+                    Long dueId = months.get(i).getDue().getId();
                     // identical amounts in several months are expected here, so the "similar payment" check is off
-                    rentService.addPayment(months.get(i).getDue().getId(), share, paidDate, paymentMode,
-                            referenceNo, true);
-                    used[0]++;
+                    rentService.addPayment(dueId, share, paidDate, paymentMode, referenceNo, true);
+                    paymentIds.add(receiptService.latestPaymentId(dueId));
                 }
             });
-            return new GroupPayment(name, used[0], pay, outstanding.subtract(pay));
+            return new GroupPayment(name, paymentIds.size(), pay, outstanding.subtract(pay), List.copyOf(paymentIds));
         }
     }
 

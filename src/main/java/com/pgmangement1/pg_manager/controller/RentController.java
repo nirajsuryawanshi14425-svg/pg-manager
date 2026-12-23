@@ -2,6 +2,7 @@ package com.pgmangement1.pg_manager.controller;
 
 import com.pgmangement1.pg_manager.config.Fmt;
 import com.pgmangement1.pg_manager.dto.TenantRentView;
+import com.pgmangement1.pg_manager.service.ReceiptPdfService;
 import com.pgmangement1.pg_manager.service.RentService;
 import com.pgmangement1.pg_manager.service.TenantRentService;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -17,6 +18,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Controller
 @RequestMapping("/rent")
@@ -24,11 +26,14 @@ public class RentController {
 
     private final RentService rentService;
     private final TenantRentService tenantRentService;
+    private final ReceiptPdfService receiptService;
     private final Fmt fmt;
 
-    public RentController(RentService rentService, TenantRentService tenantRentService, Fmt fmt) {
+    public RentController(RentService rentService, TenantRentService tenantRentService,
+                          ReceiptPdfService receiptPdfService, Fmt fmt) {
         this.rentService = rentService;
         this.tenantRentService = tenantRentService;
+        this.receiptService = receiptPdfService;
         this.fmt = fmt;
     }
 
@@ -50,7 +55,7 @@ public class RentController {
         return "rent";
     }
 
-    /** Pays ONE month (the "Pay" button inside the month-wise details). */
+    /** Pays ONE month, then shows its receipt. */
     @PostMapping("/pay")
     public String pay(@RequestParam Long dueId,
                       @RequestParam BigDecimal amount,
@@ -63,13 +68,16 @@ public class RentController {
         try {
             rentService.addPayment(dueId, amount, paidDate, paymentMode, referenceNo, allowSimilar);
             redirectAttributes.addFlashAttribute("success", "Payment recorded");
+
+            Long receiptId = receiptService.latestPaymentId(dueId);
+            return receiptId == null ? "redirect:/rent" : "redirect:/receipts/share?paid=true&ids=" + receiptId;
         } catch (IllegalArgumentException | IllegalStateException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
+            return "redirect:/rent";
         }
-        return "redirect:/rent";
     }
 
-    /** Pays a tenant's rent: everything outstanding (no amount) or a part, oldest month first. */
+    /** Pays a tenant's rent (everything outstanding, or a part, oldest month first), then shows the receipts. */
     @PostMapping("/pay-tenant")
     public String payTenant(@RequestParam Long tenantId,
                             @RequestParam(required = false) BigDecimal amount,
@@ -91,9 +99,15 @@ public class RentController {
                 text.append(". ").append(fmt.money(result.remaining())).append(" is still pending");
             }
             redirectAttributes.addFlashAttribute("success", text.toString());
+
+            if (result.paymentIds().isEmpty()) {
+                return "redirect:/rent";
+            }
+            String ids = result.paymentIds().stream().map(String::valueOf).collect(Collectors.joining(","));
+            return "redirect:/receipts/share?paid=true&ids=" + ids;
         } catch (IllegalArgumentException | IllegalStateException e) {
             redirectAttributes.addFlashAttribute("error", e.getMessage());
+            return "redirect:/rent";
         }
-        return "redirect:/rent";
     }
 }

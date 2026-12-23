@@ -1,73 +1,73 @@
 package com.pgmangement1.pg_manager.service;
 
+import com.pgmangement1.pg_manager.config.Fmt;
 import com.pgmangement1.pg_manager.config.Phones;
-import com.pgmangement1.pg_manager.dto.ReceiptView;
+import com.pgmangement1.pg_manager.dto.ReceiptPage;
 import com.pgmangement1.pg_manager.entity.Payment;
 import com.pgmangement1.pg_manager.entity.RentDue;
-import com.pgmangement1.pg_manager.repository.PaymentRepository;
+import com.pgmangement1.pg_manager.entity.Tenant;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.beans.factory.annotation.Value;
-
 
 import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.time.format.DateTimeFormatter;
-import java.util.Locale;
 
+/** Feeds the on-screen receipt page at /receipts/{id}. Read-only. */
 @Service
 public class ReceiptService {
 
-    private final PaymentRepository paymentRepository;
-    private final PgService pgService;
+    @PersistenceContext
+    private EntityManager em;
 
-    public ReceiptService(PaymentRepository paymentRepository, PgService pgService) {
-        this.paymentRepository = paymentRepository;
+    private final PgService pgService;
+    private final Fmt fmt;
+
+    public ReceiptService(PgService pgService, Fmt fmt) {
         this.pgService = pgService;
+        this.fmt = fmt;
     }
 
     @Transactional(readOnly = true)
-    public ReceiptView getReceipt(Long paymentId) {
-        Payment payment = paymentRepository.findById(paymentId)
-                .orElseThrow(() -> new IllegalArgumentException("Receipt not found"));
-        RentDue due = payment.getRentDue();
-        pgService.check(due.getTenant().getRoom().getPg());
-
-        BigDecimal paidUpTo = paymentRepository.sumUpToPayment(due.getId(), paymentId);
-        if (paidUpTo == null) {
-            paidUpTo = payment.getAmount();
+    public ReceiptPage getReceipt(Long paymentId) {
+        Payment payment = em.find(Payment.class, paymentId);
+        if (payment == null) {
+            throw new IllegalArgumentException("This receipt was not found");
         }
-        BigDecimal paidBefore = paidUpTo.subtract(payment.getAmount());
-        BigDecimal balance = due.getAmountDue().subtract(paidUpTo);
+        RentDue due = payment.getRentDue();
+        Tenant tenant = due.getTenant();
 
-        String receiptNo = "R" + String.format("%05d", payment.getId());
+        // a receipt of another PG can never be opened from this PG
+        pgService.check(tenant.getRoom().getPg());
 
-        return new ReceiptView(payment, receiptNo, paidBefore, balance,
-                buildWhatsappLink(payment, due, receiptNo, balance));
+        BigDecimal paidBefore = em.createQuery(
+                        "select sum(p.amount) from Payment p where p.rentDue.id = :due and p.id < :id", BigDecimal.class)
+                .setParameter("due", due.getId())
+                .setParameter("id", payment.getId())
+                .getSingleResult();
+        if (paidBefore == null) {
+            paidBefore = BigDecimal.ZERO;
+        }
+
+        BigDecimal balance = due.getAmountDue().subtract(paidBefore).subtract(payment.getAmount())
+                .max(BigDecimal.ZERO);
+
+        return new ReceiptPage(payment, ReceiptPdfService.receiptNo(payment.getId()), paidBefore, balance,
+                whatsappLink(tenant, due, payment, balance));
     }
 
-    private String buildWhatsappLink(Payment payment, RentDue due, String receiptNo, BigDecimal balance) {
-        String base = Phones.whatsapp(due.getTenant().getPhone());
+    private String whatsappLink(Tenant tenant, RentDue due, Payment payment, BigDecimal balance) {
+        String base = Phones.whatsapp(tenant.getPhone());
         if (base == null) {
             return null;
         }
-
-        String month = due.getRentMonth().format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH));
-        String date = payment.getPaidDate().format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH));
-
-        String message = "Receipt " + receiptNo + " - " + pgService.current().getName() + "\n"
-                + "Received Rs " + plain(payment.getAmount()) + " from " + due.getTenant().getName()
-                + " (Room " + due.getTenant().getRoom().getRoomNumber() + ")\n"
-                + "For: " + month + " rent, paid on " + date + " by " + payment.getPaymentMode() + "\n"
-                + "Balance for this month: Rs " + plain(balance) + "\n"
+        String text = "Hi " + tenant.getName() + ", we have received " + fmt.money(payment.getAmount())
+                + " for " + fmt.monthLong(due.getRentMonth())
+                + " (Receipt No. " + ReceiptPdfService.receiptNo(payment.getId()) + "). "
+                + (balance.signum() > 0 ? "Balance pending: " + fmt.money(balance) + ". " : "Your rent for this month is fully paid. ")
                 + "Thank you.";
-
-        String encoded = URLEncoder.encode(message, StandardCharsets.UTF_8).replace("+", "%20");
-        return base + "?text=" + encoded;
-    }
-
-    private String plain(BigDecimal value) {
-        return value.stripTrailingZeros().toPlainString();
+        return base + "?text=" + URLEncoder.encode(text, StandardCharsets.UTF_8).replace("+", "%20");
     }
 }

@@ -32,6 +32,9 @@ public final class PermissionRules {
             new Rule("POST", "/payments/update", Permission.CORRECT_PAYMENT),
             new Rule("POST", "/payments/delete", Permission.CORRECT_PAYMENT),
             new Rule("GET", "/receipts/{id}", Permission.VIEW_RENT),
+            new Rule("GET", "/receipts/{id}/pdf", Permission.VIEW_RENT),
+            new Rule("GET", "/receipts/share", Permission.VIEW_RENT),
+            new Rule("GET", "/receipts/tenant/{id}", Permission.VIEW_RENT),
 
             new Rule("GET", "/export/tenants", Permission.EXPORT_DATA),
             new Rule("GET", "/export/all", Permission.EXPORT_DATA),

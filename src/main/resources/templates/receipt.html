@@ -19,7 +19,7 @@
         <div class="text-center fw-bold border-top border-bottom py-1 mb-3">RENT RECEIPT</div>
 
         <div class="d-flex justify-content-between small mb-3">
-            <span>Receipt no: <b th:text="${r.receiptNo}"></b></span>
+            <span>Receipt no: <b th:text="${'RCPT-' + #numbers.formatInteger(r.payment.id, 6)}"></b></span>
             <span>Date: <b th:text="${@fmt.date(r.payment.paidDate)}"></b></span>
         </div>
 
@@ -71,11 +71,17 @@
     </div>
 
     <div class="no-print mx-auto mt-3 d-grid gap-2" style="max-width: 560px;">
-        <button type="button" class="btn btn-primary" onclick="window.print()">
-            <i class="bi bi-printer"></i> Print / Save as PDF
+        <a th:href="@{/receipts/{id}/pdf(id=${r.payment.id})}" target="_blank" class="btn btn-primary">
+            <i class="bi bi-file-earmark-pdf"></i> View / Download Receipt (PDF)
+        </a>
+        <a th:href="@{/receipts/share(ids=${r.payment.id})}" class="btn btn-success">
+            <i class="bi bi-whatsapp"></i> Send Receipt on WhatsApp (PDF)
+        </a>
+        <button type="button" class="btn btn-outline-primary" onclick="window.print()">
+            <i class="bi bi-printer"></i> Print this page
         </button>
         <a th:if="${r.whatsappLink != null}" th:href="${r.whatsappLink}" target="_blank"
-           class="btn btn-outline-success"><i class="bi bi-whatsapp"></i> Send on WhatsApp</a>
+           class="btn btn-outline-success"><i class="bi bi-chat-text"></i> Send a text message only</a>
         <a href="/rent" class="btn btn-outline-secondary">Back to Rent</a>
     </div>
 </main>

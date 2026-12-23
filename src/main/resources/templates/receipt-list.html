@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Receipt')}"></head>
+<body>
+<th:block th:replace="~{fragments :: menu('rent')}"></th:block>
+<div th:replace="~{fragments :: alerts}"></div>
+
+<main class="container app-main">
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1 class="page-title mb-0" th:text="${heading}">Receipt</h1>
+        <a th:href="${backHref}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i> <span th:text="${backText}">Back</span>
+        </a>
+    </div>
+
+    <div th:if="${paid}" class="alert alert-success small">
+        <i class="bi bi-check-circle-fill"></i>
+        The payment is saved. Send the receipt to the tenant below if you want to.
+    </div>
+
+    <div th:if="${#lists.isEmpty(cards)}" class="app-card empty-state">
+        <i class="bi bi-receipt"></i>
+        <div class="fw-semibold mb-1">No receipts yet</div>
+        <div class="small">A receipt is created every time a payment is recorded.</div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-12 col-md-6" th:each="c : ${cards}">
+            <div class="app-card h-100 receipt-card">
+
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div>
+                        <div class="fw-bold" th:text="${c.receiptNo}"></div>
+                        <div class="small text-muted" th:text="${c.tenantName} + ' | ' + ${c.month}"></div>
+                    </div>
+                    <span class="badge"
+                          th:text="${c.status}"
+                          th:classappend="${c.fullyPaid} ? 'bg-success' : 'bg-warning text-dark'"></span>
+                </div>
+
+                <div class="row g-2 text-center mt-2">
+                    <div class="col-4">
+                        <div class="small text-muted">Received</div>
+                        <div class="fw-bold text-success" th:text="${c.amount}"></div>
+                    </div>
+                    <div class="col-4">
+                        <div class="small text-muted">Method</div>
+                        <div class="fw-semibold" th:text="${c.mode}"></div>
+                    </div>
+                    <div class="col-4">
+                        <div class="small text-muted">Balance</div>
+                        <div class="fw-semibold" th:classappend="${c.fullyPaid} ? 'text-success' : 'text-danger'"
+                             th:text="${c.remaining}"></div>
+                    </div>
+                </div>
+                <div class="small text-muted mt-2" th:text="${c.date}"></div>
+
+                <div class="d-grid gap-2 mt-3">
+                    <a th:href="${c.pdfUrl}" target="_blank" class="btn btn-outline-primary">
+                        <i class="bi bi-file-earmark-pdf"></i> View / Download Receipt (PDF)
+                    </a>
+                    <button type="button" class="btn btn-success" data-send
+                            th:data-download="${c.downloadUrl}"
+                            th:data-file="${c.fileName}"
+                            th:data-wa="${c.waLink}"
+                            th:data-text="${c.waText}">
+                        <i class="bi bi-whatsapp"></i> Send Receipt on WhatsApp
+                    </button>
+                </div>
+
+                <div class="small mt-2 d-none" data-help></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="small text-muted mt-3">
+        WhatsApp does not allow a web page to send a file by itself, and it never tells this page whether a message
+        was sent. So you always finish the sending in WhatsApp.
+    </div>
+</main>
+
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+<script>
+    function showHelp(card, lines, waLink) {
+        var box = card.querySelector('[data-help]');
+        box.className = 'small mt-2 alert alert-info';
+        box.textContent = '';
+        lines.forEach(function (line) {
+            var p = document.createElement('div');
+            p.textContent = line;
+            box.appendChild(p);
+        });
+        if (waLink) {
+            var a = document.createElement('a');
+            a.href = waLink;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.className = 'btn btn-success btn-sm mt-2';
+            a.textContent = 'Open WhatsApp chat';
+            box.appendChild(a);
+        }
+    }
+
+    function saveFile(blob, name) {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 15000);
+    }
+
+    document.addEventListener('click', async function (event) {
+        var button = event.target.closest('[data-send]');
+        if (!button) { return; }
+        event.preventDefault();
+
+        var card = button.closest('.receipt-card');
+        var name = button.getAttribute('data-file');
+        var text = button.getAttribute('data-text');
+        var wa = button.getAttribute('data-wa');
+        var blob;
+
+        button.disabled = true;
+        try {
+            var response = await fetch(button.getAttribute('data-download'), { credentials: 'same-origin' });
+            if (!response.ok) { throw new Error('PDF'); }
+            blob = await response.blob();
+        } catch (err) {
+            button.disabled = false;
+            showHelp(card, ['The receipt could not be loaded. Check your connection and try again.'], null);
+            return;
+        }
+        button.disabled = false;
+
+        // 1) phones: open the share sheet with the PDF already attached
+        try {
+            var file = new File([blob], name, { type: 'application/pdf' });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                await navigator.share({ files: [file], text: text, title: name });
+                showHelp(card, [
+                    'The share menu was opened. Choose WhatsApp, then the tenant\'s chat, and tap send.',
+                    'This page cannot tell whether you sent it.'
+                ], wa);
+                return;
+            }
+        } catch (err) {
+            if (err && err.name === 'AbortError') { return; } // you closed the share menu
+        }
+
+        // 2) everywhere else: save the PDF, then open the tenant's chat so it can be attached
+        saveFile(blob, name);
+        showHelp(card, [
+            '1. The receipt PDF was saved to this device (check Downloads).',
+            '2. Tap "Open WhatsApp chat" below (the message text is ready).',
+            '3. In WhatsApp tap the attach (paperclip) icon, choose Document, pick ' + name + ', and send.',
+            'Nothing is sent until you do this in WhatsApp.'
+        ], wa);
+    });
+</script>
+</body>
+</html>
