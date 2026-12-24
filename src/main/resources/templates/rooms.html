@@ -96,6 +96,19 @@
                        class="btn btn-outline-secondary btn-sm mt-3">
                         <i class="bi bi-pencil"></i> Edit
                     </a>
+                    <form th:if="${!usedRoomIds.contains(v.room.id)}" class="d-inline"
+                          th:action="@{/rooms/{id}/delete(id=${v.room.id})}" method="post"
+                          data-confirm="Delete this room? This cannot be undone.">
+                        <button class="btn btn-outline-danger btn-sm mt-3">
+                            <i class="bi bi-trash"></i> Delete
+                        </button>
+                    </form>
+                    <span th:if="${usedRoomIds.contains(v.room.id)}" class="d-inline-block mt-3"
+                          title="This room has tenant history, so it cannot be deleted. Edit it instead.">
+                        <button class="btn btn-outline-secondary btn-sm" disabled>
+                            <i class="bi bi-trash"></i> Delete
+                        </button>
+                    </span>
                 </div>
             </div>
         </div>

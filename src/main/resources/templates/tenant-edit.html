@@ -10,8 +10,26 @@
 
   <div class="alert alert-secondary small"
        th:text="'Room ' + ${tenant.room.roomNumber} + ' | Joined ' + ${@fmt.date(tenant.joinDate)}
-                  + '. The join date cannot be changed here. Rent is due on day '
+                  + '. Rent is due on day '
                   + ${tenant.joinDate.dayOfMonth} + ' of every month, as set by the joining date.'"></div>
+
+  <div class="app-card mb-3">
+    <h2 class="h6">Correct the joining date</h2>
+    <form th:action="@{/tenants/{id}/joining-date(id=${tenant.id})}" method="post" class="row g-2 align-items-end"
+          data-confirm="Change the joining date? Existing rent records, payments and receipts will NOT be changed.">
+      <div class="col-12 col-md-4">
+        <label class="form-label">Joining date</label>
+        <input type="date" name="joinDate" class="form-control" th:value="${tenant.joinDate}" required>
+      </div>
+      <div class="col-12 col-md-4">
+        <button class="btn btn-outline-primary">Correct joining date</button>
+      </div>
+      <div class="col-12 small text-muted">
+        Only the date is changed. Rent that already exists keeps its amount and due date; the corrected date is
+        used for rent created from now on. If existing rent no longer matches, you will be told.
+      </div>
+    </form>
+  </div>
 
   <div class="app-card mb-3">
     <form th:action="@{/tenants/{id}/edit(id=${tenant.id})}" method="post" class="row g-3">

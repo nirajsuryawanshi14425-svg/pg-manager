@@ -84,6 +84,15 @@
       <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
     </div>
   </div>
+  <div th:if="${warnings}" class="toast show align-items-center text-bg-warning border-0" role="alert">
+    <div class="d-flex">
+      <div class="toast-body">
+        <div class="fw-semibold"><i class="bi bi-exclamation-triangle-fill"></i> Please check</div>
+        <ul class="mb-0 ps-3 small"><li th:each="w : ${warnings}" th:text="${w}"></li></ul>
+      </div>
+      <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast"></button>
+    </div>
+  </div>
   <div th:if="${error}" class="toast show align-items-center text-bg-danger border-0" role="alert">
     <div class="d-flex">
       <div class="toast-body d-flex gap-2 align-items-start">

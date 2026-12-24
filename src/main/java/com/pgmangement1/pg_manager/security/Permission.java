@@ -3,7 +3,7 @@ package com.pgmangement1.pg_manager.security;
 public enum Permission {
 
     VIEW_ROOMS("View rooms", true),
-    MANAGE_ROOMS("Add and edit rooms", true),
+    MANAGE_ROOMS("Add, edit and delete rooms", true),
     VIEW_TENANTS("View tenants and their profiles", true),
     MANAGE_TENANTS("Add, edit and move out tenants", true),
     VIEW_RENT("View the dashboard, rent, payments and receipts", true),

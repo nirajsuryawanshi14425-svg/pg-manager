@@ -44,6 +44,7 @@ public class RoomController {
         model.addAttribute("occupiedBeds", occupiedBeds);
         model.addAttribute("vacantBeds", vacantBeds);
         model.addAttribute("room", new Room());
+        model.addAttribute("usedRoomIds", new java.util.HashSet<>(roomService.roomIdsInUse()));
         return "rooms";
     }
 
@@ -54,6 +55,17 @@ public class RoomController {
             redirectAttributes.addFlashAttribute("success", "Room added");
         } catch (DataIntegrityViolationException e) {
             redirectAttributes.addFlashAttribute("error", "Room " + room.getRoomNumber() + " already exists");
+        }
+        return "redirect:/rooms";
+    }
+
+    @PostMapping("/{id}/delete")
+    public String delete(@PathVariable Long id, RedirectAttributes redirectAttributes) {
+        try {
+            roomService.deleteRoom(id);
+            redirectAttributes.addFlashAttribute("success", "Room deleted");
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
         }
         return "redirect:/rooms";
     }

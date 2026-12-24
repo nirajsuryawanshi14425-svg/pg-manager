@@ -109,6 +109,33 @@ public class RoomService {
         }
     }
 
+    /** Rooms of the current PG that have, or ever had, a tenant: these can be edited but never deleted. */
+    public List<Long> roomIdsInUse() {
+        return tenantRepository.roomIdsWithTenantHistory(pgService.currentId());
+    }
+
+    /**
+     * Deletes a room that was never used (for example one created with a wrong number by mistake).
+     * A room that has, or ever had, a tenant is refused, because the tenant's rent, payments and receipts
+     * belong to that tenant's room history; the room should be edited instead.
+     */
+    @Transactional
+    public void deleteRoom(Long id) {
+        Room room = getRoom(id);
+
+        if (tenantRepository.existsByRoomId(id)) {
+            throw new IllegalStateException("Room " + room.getRoomNumber() + " cannot be deleted because it has, or "
+                    + "once had, tenants and their rent history. Edit the room instead: you can correct its number "
+                    + "or mark it unavailable.");
+        }
+
+        Map<String, String> before = AuditSnapshots.room(room);
+        audit.record(AuditAction.ROOM_DELETED, room.getPg(), room.getId(),
+                "Room " + room.getRoomNumber() + " was deleted (it had no tenants)",
+                before, null);
+        roomRepository.delete(room);
+    }
+
     public List<RoomView> getRoomViews() {
         return getAllRooms().stream().map(room -> {
             List<String> names = tenantRepository.findByRoomIdAndLeaveDateIsNull(room.getId())

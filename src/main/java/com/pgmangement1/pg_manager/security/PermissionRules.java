@@ -15,6 +15,7 @@ public final class PermissionRules {
             new Rule("POST", "/rooms", Permission.MANAGE_ROOMS),
             new Rule("GET", "/rooms/{id}/edit", Permission.MANAGE_ROOMS),
             new Rule("POST", "/rooms/{id}/edit", Permission.MANAGE_ROOMS),
+            new Rule("POST", "/rooms/{id}/delete", Permission.MANAGE_ROOMS),
 
             new Rule("GET", "/tenants", Permission.VIEW_TENANTS),
             new Rule("POST", "/tenants", Permission.MANAGE_TENANTS),
@@ -22,6 +23,7 @@ public final class PermissionRules {
             new Rule("GET", "/tenants/{id}/edit", Permission.MANAGE_TENANTS),
             new Rule("POST", "/tenants/{id}/edit", Permission.MANAGE_TENANTS),
             new Rule("POST", "/tenants/{id}/transfer", Permission.MANAGE_TENANTS),
+            new Rule("POST", "/tenants/{id}/joining-date", Permission.MANAGE_TENANTS),
             new Rule("GET", "/tenants/{id}/moveout", Permission.MANAGE_TENANTS),
             new Rule("POST", "/tenants/{id}/moveout", Permission.MANAGE_TENANTS),
 

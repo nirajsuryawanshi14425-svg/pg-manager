@@ -12,11 +12,13 @@ public enum AuditAction {
     TENANT_MOVED_OUT("Tenant moved out (deactivated)", "TENANTS"),
     TENANT_ASSIGNED("Tenant assigned to a room", "TENANTS"),
     TENANT_TRANSFERRED("Tenant transferred to another room", "TENANTS"),
+    TENANT_JOINING_DATE_CORRECTED("Tenant joining date corrected", "TENANTS"),
 
     ROOM_ADDED("Room added", "ROOMS"),
     ROOM_UPDATED("Room updated", "ROOMS"),
     ROOM_DEACTIVATED("Room deactivated", "ROOMS"),
     ROOM_ACTIVATED("Room activated", "ROOMS"),
+    ROOM_DELETED("Room deleted", "ROOMS"),
 
     RENT_GENERATED("Rent generated", "RENT"),
     RENT_MODIFIED("Rent modified", "RENT"),

@@ -116,6 +116,25 @@ public class TenantController {
         }
     }
 
+    @PostMapping("/{id}/joining-date")
+    public String correctJoiningDate(@PathVariable Long id,
+                                     @RequestParam @DateTimeFormat(
+                                             iso = DateTimeFormat.ISO.DATE)
+                                     LocalDate joinDate,
+                                     RedirectAttributes redirectAttributes) {
+        try {
+            java.util.List<String> warnings = tenantService.correctJoiningDate(id, joinDate);
+            redirectAttributes.addFlashAttribute("success", "Joining date corrected");
+            if (!warnings.isEmpty()) {
+                redirectAttributes.addFlashAttribute("warnings", warnings);
+            }
+            return "redirect:/tenants/" + id;
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+            return "redirect:/tenants/" + id + "/edit";
+        }
+    }
+
     @PostMapping("/{id}/transfer")
     public String transfer(@PathVariable Long id, @RequestParam Long roomId, RedirectAttributes redirectAttributes) {
         try {

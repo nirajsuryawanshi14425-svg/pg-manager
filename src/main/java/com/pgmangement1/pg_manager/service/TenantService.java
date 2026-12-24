@@ -17,7 +17,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -30,6 +33,7 @@ public class TenantService {
     private static final boolean CHECK_PAST_TENANTS = false;
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH);
 
     private final TenantRepository tenantRepository;
@@ -217,6 +221,65 @@ public class TenantService {
         }
     }
 
+    /**
+     * Corrects the joining date of a tenant who still lives here, for example 25 December typed instead of
+     * 26 December. Only the tenant's date changes: existing rent records, payments and receipts are never
+     * touched. The new date is used for rent that is created from now on. Returns warnings about existing
+     * rent records that no longer match the corrected date, so that the owner can correct them on purpose.
+     */
+    @Transactional
+    public synchronized List<String> correctJoiningDate(Long tenantId, LocalDate newJoinDate) {
+        Tenant tenant = getTenant(tenantId);
+        if (tenant.getLeaveDate() != null) {
+            throw new IllegalStateException("This tenant has moved out, so the joining date cannot be changed");
+        }
+        if (newJoinDate == null) {
+            throw new IllegalArgumentException("Enter the joining date");
+        }
+        LocalDate today = LocalDate.now();
+        if (newJoinDate.isBefore(today.minusYears(5)) || newJoinDate.isAfter(today.plusMonths(1))) {
+            throw new IllegalArgumentException(
+                    "Join date looks wrong. Check the year (allowed: last 5 years up to 1 month ahead)");
+        }
+        LocalDate oldJoinDate = tenant.getJoinDate();
+        if (newJoinDate.equals(oldJoinDate)) {
+            throw new IllegalArgumentException("The joining date is already " + oldJoinDate.format(DAY));
+        }
+
+        List<RentDue> dues = rentDueRepository.findByTenantId(tenantId);
+        if (!dues.isEmpty() && !YearMonth.from(oldJoinDate).equals(YearMonth.from(newJoinDate))) {
+            throw new IllegalStateException("This tenant already has rent records, and the new date is in a different "
+                    + "month. That would change which months have rent, so it is not done automatically. Correct the "
+                    + "day within the same month here, or ask the owner to correct the rent history first.");
+        }
+
+        tenant.setJoinDate(newJoinDate);
+        tenantRepository.save(tenant);
+
+        audit.record(AuditAction.TENANT_JOINING_DATE_CORRECTED, tenant.getRoom().getPg(), tenant.getId(),
+                "Joining date of " + tenant.getName() + " was corrected from " + oldJoinDate.format(DAY)
+                        + " to " + newJoinDate.format(DAY),
+                AuditValues.of("Joined", oldJoinDate), AuditValues.of("Joined", newJoinDate));
+
+        List<String> warnings = new ArrayList<>();
+        dues.stream().sorted(Comparator.comparing(RentDue::getRentMonth)).forEach(due -> {
+            LocalDate shouldBe = DueDateService.dueDateFor(newJoinDate, YearMonth.from(due.getRentMonth()));
+            if (!shouldBe.equals(due.getDueDate())) {
+                warnings.add("Rent for " + due.getRentMonth().format(MONTH) + " is still due on "
+                        + due.getDueDate().format(DAY) + "; the corrected date would make it " + shouldBe.format(DAY) + ".");
+            }
+        });
+        if (DueDateService.PRORATED.equals(tenant.getFirstMonthPolicy())
+                && dues.stream().anyMatch(d -> YearMonth.from(d.getRentMonth()).equals(YearMonth.from(newJoinDate)))) {
+            warnings.add("The first month's rent was worked out from the old joining date. Check its amount.");
+        }
+        if (!warnings.isEmpty()) {
+            warnings.add("Existing rent records were NOT changed. If they need to change, use Correct on the "
+                    + "tenant's rent records.");
+        }
+        return warnings;
+    }
+
     /** Moves a living tenant to another room of the same PG. The tenant keeps their own rent. */
     @Transactional
     public synchronized void transferTenant(Long tenantId, Long newRoomId) {
@@ -376,4 +439,4 @@ public class TenantService {
         String mobile = Phones.mobile10(phone);
         return mobile != null ? mobile : phone.trim();
     }
-}
+}
