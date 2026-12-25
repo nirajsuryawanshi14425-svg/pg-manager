@@ -4,6 +4,7 @@ import com.pgmangement1.pg_manager.audit.AuditAction;
 import com.pgmangement1.pg_manager.audit.AuditSnapshots;
 import com.pgmangement1.pg_manager.audit.AuditValues;
 import com.pgmangement1.pg_manager.config.Phones;
+import com.pgmangement1.pg_manager.entity.ConfirmationStatus;
 import com.pgmangement1.pg_manager.entity.RentDue;
 import com.pgmangement1.pg_manager.entity.Room;
 import com.pgmangement1.pg_manager.entity.Tenant;
@@ -143,6 +144,7 @@ public class TenantService {
         tenant.setMonthlyRent(rent);
         tenant.setJoinDate(joinDate);
         tenant.setFirstMonthPolicy(policy);
+        tenant.setConfirmationStatus(ConfirmationStatus.PENDING);
 
         // the tenant and the log entries are saved together
         tx.executeWithoutResult(status -> {

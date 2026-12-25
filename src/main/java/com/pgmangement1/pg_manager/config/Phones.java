@@ -25,6 +25,11 @@ public final class Phones {
         return number == null ? null : "https://wa.me/" + number;
     }
 
+    /** The number with country code and no symbols, for example 919876543210, or null if it is not a valid number. */
+    public static String international(String phone) {
+        return normalize(phone);
+    }
+
     public static String tel(String phone) {
         String number = normalize(phone);
         return number == null ? null : "tel:+" + number;

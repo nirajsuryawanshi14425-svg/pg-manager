@@ -64,8 +64,9 @@ public class TenantController {
             } catch (RuntimeException e) {
                 log.warn("Rent could not be created right after adding a tenant; the scheduled job will retry", e);
             }
-            redirectAttributes.addFlashAttribute("success", "Tenant added");
-            return "redirect:/tenants";
+            redirectAttributes.addFlashAttribute("success",
+                    "Tenant added. You can prepare the WhatsApp welcome message below, or skip it.");
+            return "redirect:/tenants/" + tenant.getId() + "/welcome";
         } catch (IllegalArgumentException | IllegalStateException e) {
             // show the page again with the form still filled in and the popup open
             fillListPage(model);

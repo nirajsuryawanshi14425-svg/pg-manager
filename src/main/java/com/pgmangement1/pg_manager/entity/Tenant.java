@@ -44,6 +44,11 @@ public class Tenant {
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate joinDate;
 
+    /** The tenant's answer to the welcome message. Empty for tenants who were added before this existed. */
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "confirmation_status", length = 24)
+    private ConfirmationStatus confirmationStatus;
+
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate leaveDate;
 

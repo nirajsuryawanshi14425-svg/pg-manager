@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Welcome message')}"></head>
+<body>
+<th:block th:replace="~{fragments :: menu('tenants')}"></th:block>
+<div th:replace="~{fragments :: alerts}"></div>
+
+<main class="container app-main">
+  <a th:href="@{/tenants/{id}(id=${draft.tenant.id})}" class="small text-decoration-none">
+    <i class="bi bi-arrow-left"></i> Back to the tenant
+  </a>
+  <h1 class="page-title mt-2">WhatsApp welcome message</h1>
+
+  <div class="app-card mb-3">
+    <div class="small text-muted">Message will be sent to</div>
+    <div class="h5 mb-1" th:text="${draft.tenant.name}"></div>
+    <div class="fs-4 fw-semibold" th:text="${draft.recipient}"></div>
+    <div class="small text-muted">
+      Check this number. If it is wrong, correct it in
+      <a th:href="@{/tenants/{id}/edit(id=${draft.tenant.id})}">Edit tenant</a> first.
+    </div>
+    <div class="small mt-2" th:if="${draft.version > 1}">
+      <span class="badge text-bg-warning">Corrected message</span>
+      This will be message <b th:text="${draft.version}"></b>. The earlier messages stay in the history.
+    </div>
+  </div>
+
+  <form th:action="@{/tenants/{id}/welcome/open(id=${draft.tenant.id})}" method="post" class="app-card mb-3">
+    <label class="form-label fw-semibold" for="message">Message (you can edit it before sending)</label>
+    <textarea id="message" name="message" class="form-control" rows="18" maxlength="3000" required
+              th:text="${draft.text}"></textarea>
+
+    <div class="alert alert-secondary small mt-3 mb-3">
+      <b>Send WhatsApp Message</b> opens WhatsApp with this text ready. You still have to press Send there.
+      This app cannot tell whether the message was sent, delivered or read, and it cannot read the
+      tenant's reply. You record those yourself on the tenant's page.
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+      <button type="submit" class="btn btn-success"><i class="bi bi-whatsapp"></i> Send WhatsApp Message</button>
+      <button type="submit" class="btn btn-outline-primary"
+              th:formaction="@{/tenants/{id}/welcome/save(id=${draft.tenant.id})}">Save for later</button>
+      <a th:href="@{/tenants/{id}(id=${draft.tenant.id})}" class="btn btn-outline-secondary">Skip for Now</a>
+    </div>
+  </form>
+</main>
+
+<th:block th:replace="~{fragments :: scripts}"></th:block>
+</body>
+</html>

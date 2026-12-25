@@ -24,6 +24,12 @@ public final class PermissionRules {
             new Rule("POST", "/tenants/{id}/edit", Permission.MANAGE_TENANTS),
             new Rule("POST", "/tenants/{id}/transfer", Permission.MANAGE_TENANTS),
             new Rule("POST", "/tenants/{id}/joining-date", Permission.MANAGE_TENANTS),
+            new Rule("GET", "/tenants/{id}/welcome", Permission.MANAGE_TENANTS),
+            new Rule("POST", "/tenants/{id}/welcome/save", Permission.MANAGE_TENANTS),
+            new Rule("POST", "/tenants/{id}/welcome/open", Permission.MANAGE_TENANTS),
+            new Rule("POST", "/tenants/{id}/welcome/{messageId}/open", Permission.MANAGE_TENANTS),
+            new Rule("POST", "/tenants/{id}/welcome/{messageId}/status", Permission.MANAGE_TENANTS),
+            new Rule("POST", "/tenants/{id}/confirmation", Permission.MANAGE_TENANTS),
             new Rule("GET", "/tenants/{id}/moveout", Permission.MANAGE_TENANTS),
             new Rule("POST", "/tenants/{id}/moveout", Permission.MANAGE_TENANTS),
 

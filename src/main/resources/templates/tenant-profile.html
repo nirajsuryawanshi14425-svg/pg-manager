@@ -169,6 +169,84 @@
     </div>
   </div>
 
+  <!-- WhatsApp welcome message -->
+  <div class="app-card mb-3" id="welcome">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <div class="section-title mb-0">WhatsApp welcome message</div>
+      <span class="badge text-bg-secondary" th:if="${pr.tenant.confirmationStatus != null}"
+            th:text="${pr.tenant.confirmationStatus.label}"></span>
+      <span class="small text-muted" th:if="${#lists.isEmpty(welcomeRows)}">No message prepared yet</span>
+    </div>
+    <div class="small text-muted mb-2">
+      The app opens WhatsApp for you but cannot see delivery, read status or replies. Sent and answer
+      statuses are what you record yourself.
+    </div>
+
+    <div th:if="${pr.tenant.leaveDate == null}" class="mb-3">
+      <a th:href="@{/tenants/{id}/welcome(id=${pr.tenant.id})}" class="btn btn-outline-success btn-sm">
+        <i class="bi bi-whatsapp"></i>
+        <span th:text="${#lists.isEmpty(welcomeRows)} ? 'Prepare welcome message' : 'Prepare corrected message'"></span>
+      </a>
+    </div>
+
+    <div th:if="${pr.tenant.leaveDate == null and !#lists.isEmpty(welcomeRows)}" class="mb-3">
+      <div class="small fw-semibold mb-1">Tenant's answer (enter what they replied)</div>
+      <div class="d-flex flex-wrap gap-2">
+        <form th:each="s : ${confirmationOptions}"
+              th:action="@{/tenants/{id}/confirmation(id=${pr.tenant.id})}" method="post">
+          <input type="hidden" name="status" th:value="${s.name()}">
+          <button class="btn btn-sm"
+                  th:classappend="${pr.tenant.confirmationStatus == s} ? 'btn-dark' : 'btn-outline-secondary'"
+                  th:text="${s.label}"></button>
+        </form>
+      </div>
+    </div>
+
+    <div th:if="${pr.tenant.confirmationStatus != null and pr.tenant.confirmationStatus.name() == 'WRONG_PERSON'
+                  and !#lists.isEmpty(welcomeRows)}" class="alert alert-warning small">
+      The last message went to <b th:text="${welcomeRows[0].recipient}"></b>. If this number is wrong,
+      correct it in <a th:href="@{/tenants/{id}/edit(id=${pr.tenant.id})}">Edit tenant</a>, then prepare a new
+      message. Nothing is sent automatically.
+    </div>
+    <div th:if="${pr.tenant.confirmationStatus != null and pr.tenant.confirmationStatus.name() == 'CORRECTION_REQUIRED'}"
+         class="alert alert-warning small">
+      The tenant says some details are wrong. Fix them in
+      <a th:href="@{/tenants/{id}/edit(id=${pr.tenant.id})}">Edit tenant</a>, then prepare a corrected message.
+    </div>
+
+    <div th:each="w : ${welcomeRows}" class="border rounded p-2 mb-2">
+      <div class="d-flex flex-wrap justify-content-between gap-1">
+        <div class="fw-semibold" th:text="${w.versionLabel}"></div>
+        <div class="small text-muted" th:text="${w.created}"></div>
+      </div>
+      <div class="small">To <b th:text="${w.recipient}"></b> | prepared by <span th:text="${w.preparedBy}"></span></div>
+      <div class="small">
+        Status: <span class="fw-semibold" th:text="${w.sendLabel}"></span>
+        | Tenant's answer: <span class="fw-semibold" th:text="${w.responseLabel}"></span>
+      </div>
+      <details class="small mt-1">
+        <summary>Show message text</summary>
+        <pre class="mb-0 mt-1" style="white-space: pre-wrap;" th:text="${w.text}"></pre>
+      </details>
+      <div class="d-flex flex-wrap gap-2 mt-2" th:if="${pr.tenant.leaveDate == null}">
+        <form th:action="@{/tenants/{id}/welcome/{mid}/open(id=${pr.tenant.id}, mid=${w.id})}" method="post" target="_blank">
+          <button class="btn btn-outline-success btn-sm"><i class="bi bi-whatsapp"></i> Open WhatsApp</button>
+        </form>
+        <form th:action="@{/tenants/{id}/welcome/{mid}/status(id=${pr.tenant.id}, mid=${w.id})}" method="post"
+              th:if="${w.sendCode != 'SENT_CONFIRMED'}"
+              data-confirm="Record that you sent this message in WhatsApp?">
+          <input type="hidden" name="status" value="SENT_CONFIRMED">
+          <button class="btn btn-outline-primary btn-sm">I sent it</button>
+        </form>
+        <form th:action="@{/tenants/{id}/welcome/{mid}/status(id=${pr.tenant.id}, mid=${w.id})}" method="post"
+              th:if="${w.sendCode != 'NOT_SENT'}">
+          <input type="hidden" name="status" value="NOT_SENT">
+          <button class="btn btn-outline-secondary btn-sm">Not sent</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <!-- rent history by month -->
   <div class="app-card mb-3">
     <div class="section-title">Rent history</div>

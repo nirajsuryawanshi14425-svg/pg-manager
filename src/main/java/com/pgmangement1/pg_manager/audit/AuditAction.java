@@ -13,6 +13,9 @@ public enum AuditAction {
     TENANT_ASSIGNED("Tenant assigned to a room", "TENANTS"),
     TENANT_TRANSFERRED("Tenant transferred to another room", "TENANTS"),
     TENANT_JOINING_DATE_CORRECTED("Tenant joining date corrected", "TENANTS"),
+    WELCOME_MESSAGE_PREPARED("Welcome message prepared", "TENANTS"),
+    WELCOME_MESSAGE_UPDATED("Welcome message status changed", "TENANTS"),
+    TENANT_CONFIRMATION_CHANGED("Tenant confirmation status changed", "TENANTS"),
 
     ROOM_ADDED("Room added", "ROOMS"),
     ROOM_UPDATED("Room updated", "ROOMS"),
